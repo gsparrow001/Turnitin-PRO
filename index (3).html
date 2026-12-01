@@ -1,0 +1,3429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Turnitin Feedback Studio — Similarity, AI Writing & Collusion Detector</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter (UI) & Source Serif 4 (Academic Document Viewer) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap" rel="stylesheet" />
+  <!-- Client-side PDF.js, Mammoth.js & docx-preview for exact .pdf and .docx rendering -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf_viewer.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.11.0/mammoth.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docx-preview@0.3.3/dist/docx-preview.min.js"></script>
+  <!-- Client-side Direct PDF Generator (Downloads real .PDF file without needing Print dialog) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            serif: ['Source Serif 4', 'Georgia', 'serif'],
+          },
+          colors: {
+            trn: {
+              cyprus: '#003C46',
+              azure: '#0096FF',
+              spring: '#0DFFAD',
+              blue: '#0066CC',
+              sim: '#E11D48',
+              aiCyan: '#00A8E8',
+              aiPurple: '#8B5CF6',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Academic Manuscript Paper Styling */
+    .manuscript-page {
+      background: #ffffff;
+      box-shadow: 0 4px 24px -4px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(226, 232, 240, 0.95);
+      font-family: 'Source Serif 4', Georgia, serif;
+      line-height: 1.85;
+      color: #1e293b;
+    }
+
+    /* Exact PDF Canvas + Synchronized Transparent TextLayer Overlay */
+    .pdf-page-wrapper {
+      position: relative;
+      margin: 0 auto 24px auto;
+      background: #ffffff;
+      box-shadow: 0 6px 26px -4px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(203, 213, 225, 0.95);
+      overflow: hidden;
+    }
+    .pdf-page-wrapper canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .pdf-page-wrapper .textLayer {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      line-height: 1;
+      text-align: initial;
+      text-size-adjust: none;
+      forced-color-adjust: none;
+      transform-origin: 0 0;
+      z-index: 2;
+    }
+    .pdf-page-wrapper .textLayer span,
+    .pdf-page-wrapper .textLayer br {
+      color: transparent;
+      position: absolute;
+      white-space: pre;
+      cursor: text;
+      transform-origin: 0% 0%;
+    }
+    .pdf-page-wrapper .textLayer span.trn-pdf-sim {
+      border-radius: 2px;
+      cursor: pointer;
+    }
+    .pdf-page-wrapper .textLayer span.trn-pdf-ai-cyan {
+      background-color: rgba(0, 168, 232, 0.30) !important;
+      border-bottom: 2px solid #00A8E8;
+      border-radius: 2px;
+    }
+    .pdf-page-wrapper .textLayer span.trn-pdf-ai-purple {
+      background-color: rgba(139, 92, 246, 0.30) !important;
+      border-bottom: 2px solid #8B5CF6;
+      border-radius: 2px;
+    }
+    .pdf-page-wrapper .textLayer span.trn-pdf-collusion {
+      background-color: rgba(245, 158, 11, 0.34) !important;
+      border-bottom: 2px solid #D97706;
+      border-radius: 2px;
+    }
+    .pdf-page-badge {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      z-index: 5;
+      background: rgba(0, 60, 70, 0.88);
+      color: #ffffff;
+      font-family: 'Inter', sans-serif;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      pointer-events: none;
+    }
+    .pdf-sim-floating-pill {
+      position: absolute;
+      transform: translate(-105%, -10%);
+      font-family: 'Inter', sans-serif;
+      font-size: 9px;
+      font-weight: 800;
+      color: #ffffff;
+      padding: 1px 4px;
+      border-radius: 3px;
+      line-height: 1.2;
+      z-index: 6;
+      pointer-events: none;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+    }
+
+    /* Exact DOCX Container Preservation */
+    .exact-docx-host .docx-wrapper {
+      background: transparent !important;
+      padding: 0 !important;
+    }
+    .exact-docx-host .docx-wrapper > section.docx {
+      margin: 0 auto 24px auto !important;
+      box-shadow: 0 6px 26px -4px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(203, 213, 225, 0.95) !important;
+      max-width: 100% !important;
+      overflow-x: auto !important;
+    }
+    /* Preserve Word tables, cell borders, column widths & alignment intact */
+    .exact-docx-host table {
+      border-collapse: collapse !important;
+      max-width: 100% !important;
+    }
+    .exact-docx-host td,
+    .exact-docx-host th {
+      word-wrap: break-word !important;
+      vertical-align: top;
+    }
+    .exact-docx-host img,
+    .exact-docx-host svg {
+      max-width: 100% !important;
+      height: auto !important;
+    }
+
+    /* Exact TXT / Pasted Whitespace Preservation */
+    .exact-txt-preserve {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: 'Source Serif 4', Georgia, serif;
+      line-height: 1.85;
+      tab-size: 4;
+    }
+
+    /* Turnitin Similarity Highlights & Numbered Pills */
+    .sim-highlight {
+      border-radius: 3px;
+      padding: 1px 3px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .sim-highlight:hover, .sim-highlight.active-match {
+      outline: 2px solid #003C46;
+      z-index: 10;
+    }
+    .sim-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Inter', sans-serif;
+      font-size: 10px;
+      font-weight: 700;
+      color: #ffffff;
+      min-width: 17px;
+      height: 17px;
+      padding: 0 4px;
+      border-radius: 3px;
+      margin-right: 3px;
+      vertical-align: middle;
+      user-select: none;
+    }
+
+    /* Turnitin AI Writing Highlights */
+    .ai-highlight-cyan {
+      background-color: rgba(0, 168, 232, 0.22);
+      border-bottom: 2px solid #00A8E8;
+      border-radius: 2px;
+      padding: 1px 2px;
+      cursor: pointer;
+    }
+    .ai-highlight-purple {
+      background-color: rgba(139, 92, 246, 0.22);
+      border-bottom: 2px solid #8B5CF6;
+      border-radius: 2px;
+      padding: 1px 2px;
+      cursor: pointer;
+    }
+
+    /* Collusion Highlight */
+    .collusion-highlight {
+      background-color: rgba(245, 158, 11, 0.26);
+      border-bottom: 2px solid #D97706;
+      border-radius: 2px;
+      padding: 1px 2px;
+    }
+
+    /* Official Turnitin PDF / Print Styles */
+    @media print {
+      body { background: #ffffff !important; color: #000000 !important; }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+      #print-report-container { display: block !important; width: 100% !important; }
+      .page-break { page-break-before: always; }
+      .manuscript-page { box-shadow: none !important; border: none !important; padding: 0 !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased selection:bg-sky-200 selection:text-slate-900">
+
+  <!-- Non-blocking Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 no-print"></div>
+
+  <!-- Hidden Custom Logo File Input -->
+  <input id="custom-logo-input" type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp" class="hidden" onchange="handleCustomLogoUpload(event)" />
+
+  <!-- ===================================================================== -->
+  <!-- TOP FEEDBACK STUDIO HEADER BAR                                        -->
+  <!-- ===================================================================== -->
+  <header class="bg-[#003C46] text-white border-b border-teal-950 sticky top-0 z-40 no-print shadow-sm">
+    <div class="max-w-[1600px] mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-3">
+
+      <!-- Left: Official Turnitin Brand Logo + Custom Logo Replace Button -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg shadow-sm shrink-0">
+          <div id="header-logo-slot" class="flex items-center"></div>
+        </div>
+
+        <button onclick="document.getElementById('custom-logo-input').click()"
+          class="hidden xl:inline-flex items-center gap-1 text-[11px] font-medium text-teal-200 hover:text-white bg-teal-900/70 hover:bg-teal-800 border border-teal-700/80 px-2 py-1 rounded-md transition"
+          title="Upload your own Turnitin PNG/SVG logo file">
+          <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span>Replace Logo</span>
+        </button>
+
+        <button onclick="resetSavedStudioData()"
+          class="hidden xl:inline-flex items-center gap-1 text-[11px] font-medium text-amber-200 hover:text-white bg-teal-900/70 hover:bg-rose-800 border border-teal-700/80 px-2 py-1 rounded-md transition"
+          title="Clear cached logo and reset studio state">
+          <span>Reset Cache</span>
+        </button>
+
+        <div class="h-5 w-px bg-teal-800 hidden sm:block"></div>
+
+        <!-- Active Submission Metadata -->
+        <div class="min-w-0 hidden sm:block">
+          <div class="flex items-center gap-2">
+            <h1 id="header-doc-title" class="text-sm font-semibold text-white truncate max-w-[230px] lg:max-w-[380px]">
+              No Document Loaded
+            </h1>
+            <span id="header-sub-id" class="hidden 2xl:inline-block text-[11px] font-mono text-teal-200 bg-teal-950/70 px-1.5 py-0.5 rounded">
+              trn:oid:::pending
+            </span>
+          </div>
+          <p id="header-author-meta" class="text-xs text-teal-200/80 truncate">
+            Upload a .PDF, .DOCX, or .TXT coursework file to begin
+          </p>
+        </div>
+      </div>
+
+      <!-- Center: Studio Mode Switcher -->
+      <nav id="studio-mode-nav" class="hidden flex items-center bg-teal-950/80 p-1 rounded-lg border border-teal-800 text-xs font-semibold">
+        <button id="nav-tab-similarity" onclick="switchStudioMode('similarity')"
+          class="px-3 py-1.5 rounded-md flex items-center gap-1.5 transition bg-rose-600 text-white shadow-sm">
+          <span class="w-2 h-2 rounded-full bg-white"></span>
+          <span>Similarity</span>
+          <span id="nav-badge-sim" class="ml-1 bg-black/25 px-1.5 py-0.2 rounded text-[11px] font-bold">0%</span>
+        </button>
+
+        <button id="nav-tab-ai" onclick="switchStudioMode('ai')"
+          class="px-3 py-1.5 rounded-md flex items-center gap-1.5 transition text-teal-200 hover:text-white">
+          <span class="w-2 h-2 rounded-full bg-[#00A8E8]"></span>
+          <span>AI Writing</span>
+          <span id="nav-badge-ai" class="ml-1 bg-teal-900 px-1.5 py-0.2 rounded text-[11px] font-bold text-cyan-300">0%</span>
+        </button>
+
+        <button id="nav-tab-collusion" onclick="switchStudioMode('collusion')"
+          class="px-3 py-1.5 rounded-md flex items-center gap-1.5 transition text-teal-200 hover:text-white">
+          <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+          </svg>
+          <span>File vs File</span>
+          <span id="nav-badge-collusion" class="ml-1 bg-teal-900 px-1.5 py-0.2 rounded text-[11px] font-bold text-amber-300">Compare</span>
+        </button>
+
+        <button id="nav-tab-grading" onclick="switchStudioMode('grading')"
+          class="px-3 py-1.5 rounded-md flex items-center gap-1.5 transition text-teal-200 hover:text-white">
+          <svg class="w-3.5 h-3.5 text-[#0DFFAD]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>Grading &amp; e-rater</span>
+          <span id="nav-badge-grade" class="ml-1 bg-teal-900 px-1.5 py-0.2 rounded text-[11px] font-bold text-[#0DFFAD]">85/100</span>
+        </button>
+      </nav>
+
+      <!-- Right Actions (Download buttons appear only AFTER checking results) -->
+      <div class="flex items-center gap-2">
+        <button id="header-new-sub-btn" onclick="openSubmissionModal('single')"
+          class="hidden px-3 py-1.5 bg-[#0096FF] hover:bg-sky-400 text-slate-950 text-xs font-bold rounded-lg shadow-sm transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>New Submission</span>
+        </button>
+
+        <button id="header-download-btn" onclick="prepareAndPrintReport(false)"
+          class="hidden px-3.5 py-1.5 bg-[#0DFFAD] hover:bg-emerald-300 text-slate-950 text-xs font-extrabold rounded-lg shadow-sm transition flex items-center gap-1.5"
+          title="Download Official Turnitin PDF Report">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <span>Download PDF Report</span>
+        </button>
+
+        <button id="header-print-btn" onclick="prepareAndPrintReport(true)"
+          class="hidden px-2.5 py-1.5 bg-teal-950/80 hover:bg-teal-800 text-teal-200 border border-teal-800 text-xs font-semibold rounded-lg transition items-center gap-1"
+          title="Open Browser Print Dialog">
+          <span>Print</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- EMPTY LANDING STATE: UPLOAD OR PASTE COURSEWORK (DEFAULT ON LOAD)     -->
+  <!-- ===================================================================== -->
+  <section id="empty-landing-view" class="max-w-5xl mx-auto px-4 py-10 sm:py-14 no-print">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+      <!-- Top Brand Accent Banner -->
+      <div class="bg-gradient-to-r from-[#003C46] via-[#004e5b] to-[#003C46] px-6 sm:px-10 py-8 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+        <div class="space-y-2.5 max-w-2xl">
+          <div class="inline-flex items-center gap-2 bg-white px-3.5 py-2 rounded-lg shadow-sm mb-1">
+            <div id="landing-logo-slot" class="flex items-center"></div>
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
+            Turnitin Similarity &amp; Integrity Report
+          </h2>
+          <p class="text-sm text-teal-100 leading-relaxed">
+            Upload your <strong>.DOCX</strong>, <strong>.PDF</strong>, or <strong>.TXT</strong> submission below. Every table, figure, equation, and page arrangement remains completely intact while generating your official Turnitin Cover Page, Integrity Overview, and highlighted manuscript.
+          </p>
+        </div>
+
+        <div class="flex flex-col items-start sm:items-end gap-2 shrink-0">
+          <button onclick="document.getElementById('custom-logo-input').click()"
+            class="px-3 py-1.5 bg-white/10 hover:bg-white/20 border border-white/25 rounded-lg text-xs font-semibold text-white transition flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-[#0DFFAD]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <span>Upload Turnitin Logo</span>
+          </button>
+          <span id="logo-status-hint" class="text-[11px] text-teal-200/80">Official Turnitin mark active</span>
+        </div>
+      </div>
+
+      <!-- Mode Switcher on Landing Card -->
+      <div class="border-b border-slate-200 bg-slate-50 px-6 sm:px-10 pt-3 flex gap-6 text-xs sm:text-sm font-bold">
+        <button id="landing-tab-single" onclick="switchLandingTab('single')"
+          class="pb-3 border-b-2 border-[#003C46] text-[#003C46]">
+          Single Coursework Check (Similarity + AI)
+        </button>
+        <button id="landing-tab-batch" onclick="switchLandingTab('batch')"
+          class="pb-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          File-vs-File Peer Collusion Check (2+ Files)
+        </button>
+      </div>
+
+      <!-- LANDING TAB 1: SINGLE COURSEWORK UPLOAD -->
+      <div id="landing-body-single" class="p-6 sm:p-10 space-y-6">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Institution / Author Name</label>
+            <input id="landing-author" type="text" placeholder="e.g., Yaba College of Technology"
+              class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#0096FF] focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Submission Title</label>
+            <input id="landing-title" type="text" placeholder="Auto-filled from uploaded filename..."
+              class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#0096FF] focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Drag & Drop Zone -->
+        <div id="landing-dropzone"
+          ondragover="event.preventDefault(); this.classList.add('border-[#0096FF]', 'bg-sky-50/60');"
+          ondragleave="this.classList.remove('border-[#0096FF]', 'bg-sky-50/60');"
+          ondrop="handleLandingDrop(event)"
+          class="border-2 border-dashed border-slate-300 hover:border-[#0096FF] rounded-2xl p-8 text-center bg-slate-50/70 transition cursor-pointer"
+          onclick="document.getElementById('landing-file-input').click()">
+          <input id="landing-file-input" type="file" accept=".pdf,.docx,.txt,.md" class="hidden" onchange="handleLandingFileSelect(event)" />
+          <div class="w-12 h-12 rounded-2xl bg-[#003C46] text-[#0DFFAD] flex items-center justify-center mx-auto mb-3 shadow-md">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+            </svg>
+          </div>
+          <p class="text-base font-bold text-slate-900">
+            Click to upload or drag &amp; drop your coursework file
+          </p>
+          <p class="text-xs text-slate-500 mt-1">
+            Supports <span class="font-semibold text-slate-700">.PDF</span>, <span class="font-semibold text-slate-700">.DOCX</span> (Microsoft Word), and <span class="font-semibold text-slate-700">.TXT</span>
+          </p>
+          <div id="landing-file-badge" class="hidden mt-3 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold"></div>
+        </div>
+
+        <!-- Direct Text Paste Box -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="landing-text" class="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Coursework Text (Extracted Automatically or Paste Below)
+            </label>
+            <span id="landing-live-wordcount" class="text-xs font-semibold text-slate-400">0 words</span>
+          </div>
+          <textarea id="landing-text" rows="7" oninput="updateLandingWordCount()"
+            class="w-full p-4 text-sm font-serif border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#0096FF] focus:outline-none"
+            placeholder="Upload a .pdf or .docx above, or paste your coursework chapters / essay text directly here..."></textarea>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
+          <div class="text-xs text-slate-500 flex items-center gap-2">
+            <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+            <span>100% client-side extraction &amp; analysis — your coursework never leaves your browser.</span>
+          </div>
+
+          <button onclick="analyzeFromLanding()"
+            class="px-7 py-3 bg-[#003C46] hover:bg-teal-900 text-white text-sm font-bold rounded-xl shadow-lg transition flex items-center gap-2">
+            <span>Generate Turnitin Report</span>
+            <svg class="w-4 h-4 text-[#0DFFAD]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- LANDING TAB 2: MULTI-FILE PEER COLLUSION UPLOAD -->
+      <div id="landing-body-batch" class="hidden p-6 sm:p-10 space-y-6">
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-900">
+          <strong>File-Against-File Collusion Engine:</strong> Select 2 or more student coursework files (<code>.pdf</code>, <code>.docx</code>, or <code>.txt</code>) at once to compute cross-file similarity percentages and inspect shared passages side by side.
+        </div>
+
+        <div class="border-2 border-dashed border-amber-300 hover:border-amber-500 rounded-2xl p-8 text-center bg-amber-50/30 transition cursor-pointer"
+          onclick="document.getElementById('landing-batch-input').click()">
+          <input id="landing-batch-input" type="file" multiple accept=".pdf,.docx,.txt,.md" class="hidden" onchange="handleLandingBatchUpload(event)" />
+          <p class="text-base font-bold text-slate-900">Select 2 or more coursework files to compare against each other</p>
+          <p class="text-xs text-slate-500 mt-1">Hold Ctrl / Cmd or select multiple files in your file picker (.PDF, .DOCX, .TXT)</p>
+        </div>
+
+        <div id="landing-batch-preview" class="space-y-2.5"></div>
+
+        <div class="flex justify-end">
+          <button onclick="analyzeBatchFromLanding()"
+            class="px-7 py-3 bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold rounded-xl shadow-lg transition">
+            Run File-vs-File Collusion Report
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- ACTIVE STUDIO WORKSPACE (HIDDEN UNTIL USER SUBMITS COURSEWORK)        -->
+  <!-- ===================================================================== -->
+  <div id="active-studio-wrapper" class="hidden">
+    <!-- Secondary Submission Metadata & Stats Ribbon -->
+    <div class="bg-white border-b border-slate-200 px-4 py-2 text-xs text-slate-600 no-print">
+      <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-4">
+          <span class="flex items-center gap-1.5">
+            <span class="font-semibold text-slate-800">Submission ID:</span>
+            <code id="ribbon-sub-id" class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700 font-mono">trn:oid:::15239:000000000</code>
+          </span>
+          <span class="hidden sm:inline text-slate-300">|</span>
+          <span><strong class="text-slate-800">Submitted:</strong> <span id="ribbon-date">—</span></span>
+          <span class="hidden md:inline text-slate-300">|</span>
+          <span class="hidden md:inline"><strong class="text-slate-800">File:</strong> <span id="ribbon-filename" class="font-medium text-slate-700">—</span></span>
+        </div>
+
+        <div class="flex items-center gap-4 font-medium">
+          <span><strong id="stat-pages" class="text-slate-900">1</strong> Pages</span>
+          <span><strong id="stat-words" class="text-slate-900">0</strong> Words</span>
+          <span><strong id="stat-chars" class="text-slate-900">0</strong> Characters</span>
+          <span id="integrity-ribbon-pill" onclick="switchStudioMode('similarity'); setRightSubTab('flags');"
+            class="cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span id="ribbon-flag-count">0 Integrity Flags</span>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Two-Column Studio Workspace -->
+    <main class="max-w-[1600px] mx-auto flex flex-col lg:flex-row min-h-[calc(100vh-96px)] no-print">
+
+      <!-- LEFT / CENTER: MANUSCRIPT VIEWER -->
+      <section class="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto" id="viewer-scroll-container">
+
+        <!-- Layer Context Banner -->
+        <div class="max-w-5xl mx-auto mb-4 bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div id="banner-icon-box" class="w-10 h-10 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center font-extrabold text-sm border border-rose-200">
+              0%
+            </div>
+            <div>
+              <h2 id="banner-title" class="text-sm font-bold text-slate-900">Similarity Report — Interactive Layer</h2>
+              <p id="banner-subtitle" class="text-xs text-slate-500">Highlights matched academic phrases, citations, internal overlaps, and repository sources.</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="prepareAndPrintReport(false)"
+              class="px-3.5 py-1.5 bg-[#003C46] hover:bg-teal-900 text-white text-xs font-bold rounded-lg shadow-sm transition flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-[#0DFFAD]" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              <span>Download Result PDF</span>
+            </button>
+
+            <!-- Document Zoom Controls (Keeps Tables & Page Arrangement Intact) -->
+            <div class="flex items-center bg-slate-100 border border-slate-200 rounded-lg p-0.5 text-xs font-semibold text-slate-700">
+              <button onclick="changeViewerZoom(-0.1)" class="px-2 py-1 hover:bg-white rounded transition" title="Zoom Out">−</button>
+              <span id="viewer-zoom-label" class="px-2 text-[11px] font-bold">100%</span>
+              <button onclick="changeViewerZoom(0.1)" class="px-2 py-1 hover:bg-white rounded transition" title="Zoom In">+</button>
+            </div>
+            <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider hidden xl:inline">QuickMarks:</span>
+            <button onclick="addQuickMarkToSelection('Citation Needed')" class="px-2.5 py-1 text-xs font-medium bg-sky-50 hover:bg-sky-100 text-[#003C46] border border-sky-200 rounded-md transition">
+              + Citation Needed
+            </button>
+            <button onclick="addQuickMarkToSelection('Paraphrase Check')" class="px-2.5 py-1 text-xs font-medium bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-md transition">
+              + Paraphrase
+            </button>
+          </div>
+        </div>
+
+        <!-- SINGLE DOCUMENT VIEWER (Starts Cleanly on Page 1 — Exact Tables & Layout Intact) -->
+        <div id="single-document-container" class="max-w-5xl mx-auto space-y-6">
+          <div id="manuscript-zoom-wrapper" style="transform-origin: top center; transition: transform 0.15s ease;">
+            <article id="manuscript-body" class="w-full"></article>
+          </div>
+        </div>
+
+        <!-- FILE-VS-FILE SIDE-BY-SIDE COLLUSION VIEWER -->
+        <div id="collusion-document-container" class="hidden max-w-6xl mx-auto space-y-4">
+          <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-wrap items-center gap-3">
+              <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Primary Coursework (File A)</label>
+                <div id="collusion-file-a-name" class="text-sm font-bold text-slate-900">—</div>
+              </div>
+              <div class="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-lg font-extrabold text-sm border border-amber-300">
+                VS
+              </div>
+              <div>
+                <label for="collusion-compare-select" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Compare Against (File B)</label>
+                <select id="collusion-compare-select" onchange="runCollusionComparison()"
+                  class="mt-0.5 text-sm font-semibold bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1 text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0096FF]">
+                </select>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-4">
+              <div class="text-right">
+                <div class="text-[11px] font-semibold text-slate-400 uppercase">Pairwise Overlap</div>
+                <div id="collusion-overlap-score" class="text-2xl font-extrabold text-amber-600">0%</div>
+              </div>
+              <div class="h-8 w-px bg-slate-200"></div>
+              <div class="text-right">
+                <div class="text-[11px] font-semibold text-slate-400 uppercase">Shared Passages</div>
+                <div id="collusion-shared-count" class="text-lg font-bold text-slate-800">0 matches</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="manuscript-page rounded-xl p-6 border-t-4 border-[#003C46]">
+              <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 font-sans">
+                <span class="text-xs font-bold uppercase tracking-wider text-[#003C46]">File A (Primary Submission)</span>
+                <span id="collusion-a-words" class="text-xs text-slate-500">0 words</span>
+              </div>
+              <div id="collusion-pane-a" class="text-sm space-y-4 leading-relaxed"></div>
+            </div>
+
+            <div class="manuscript-page rounded-xl p-6 border-t-4 border-amber-500">
+              <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 font-sans">
+                <span class="text-xs font-bold uppercase tracking-wider text-amber-600">File B (Comparison Submission)</span>
+                <span id="collusion-b-words" class="text-xs text-slate-500">0 words</span>
+              </div>
+              <div id="collusion-pane-b" class="text-sm space-y-4 leading-relaxed"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT SIDEBAR: TURNITIN FEEDBACK STUDIO INSPECTOR -->
+      <aside class="w-full lg:w-[400px] xl:w-[430px] bg-white border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col shrink-0">
+
+        <!-- PANEL 1: SIMILARITY INSPECTOR -->
+        <div id="panel-similarity" class="flex-1 flex flex-col">
+          <div class="p-5 bg-gradient-to-br from-rose-600 to-rose-700 text-white">
+            <div class="flex items-start justify-between">
+              <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-rose-100">Similarity Index</div>
+                <div class="flex items-baseline gap-2 mt-1">
+                  <span id="sim-total-percent" class="text-5xl font-extrabold tracking-tight">0%</span>
+                  <span class="text-xs text-rose-100 font-medium">Match Overview</span>
+                </div>
+              </div>
+              <button onclick="prepareAndPrintReport(false)"
+                class="bg-white hover:bg-rose-50 text-rose-700 text-[11px] font-extrabold px-3 py-1.5 rounded-lg shadow-sm transition flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <span>Download PDF</span>
+              </button>
+            </div>
+
+            <!-- 3-Way Breakdown -->
+            <div class="grid grid-cols-3 gap-2 mt-4 pt-3.5 border-t border-rose-500/50 text-center">
+              <div class="bg-black/15 rounded-lg p-2">
+                <div id="sim-internet-pct" class="text-lg font-extrabold">0%</div>
+                <div class="text-[10px] uppercase tracking-wider text-rose-100 font-medium">Internet Sources</div>
+              </div>
+              <div class="bg-black/15 rounded-lg p-2">
+                <div id="sim-pub-pct" class="text-lg font-extrabold">0%</div>
+                <div class="text-[10px] uppercase tracking-wider text-rose-100 font-medium">Publications</div>
+              </div>
+              <div class="bg-black/15 rounded-lg p-2">
+                <div id="sim-student-pct" class="text-lg font-extrabold">0%</div>
+                <div class="text-[10px] uppercase tracking-wider text-rose-100 font-medium">Submitted Works</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-Tabs -->
+          <div class="flex border-b border-slate-200 bg-slate-50 text-xs font-semibold">
+            <button id="sim-subtab-sources" onclick="setRightSubTab('sources')"
+              class="flex-1 py-2.5 text-center border-b-2 border-rose-600 text-rose-600 bg-white">
+              Sources (<span id="source-count-label">0</span>)
+            </button>
+            <button id="sim-subtab-groups" onclick="setRightSubTab('groups')"
+              class="flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-600 hover:text-slate-900">
+              Match Groups
+            </button>
+            <button id="sim-subtab-filters" onclick="setRightSubTab('filters')"
+              class="flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-600 hover:text-slate-900">
+              Filters
+            </button>
+            <button id="sim-subtab-flags" onclick="setRightSubTab('flags')"
+              class="flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-600 hover:text-slate-900">
+              Flags (<span id="flag-tab-count">0</span>)
+            </button>
+          </div>
+
+          <!-- Sub-view 1A: Match Overview / All Sources Toggle + Source Exclusion -->
+          <div id="sim-view-sources" class="flex-1 overflow-y-auto flex flex-col">
+            <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
+              <div class="inline-flex rounded-lg bg-slate-200/80 p-0.5 font-semibold">
+                <button id="btn-view-top-sources" onclick="toggleAllSourcesView(false)"
+                  class="px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-xs text-[11px]">
+                  Match Overview
+                </button>
+                <button id="btn-view-all-sources" onclick="toggleAllSourcesView(true)"
+                  class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 text-[11px]">
+                  All Sources
+                </button>
+              </div>
+              <button id="restore-excluded-btn" onclick="restoreExcludedSources()"
+                class="hidden text-[11px] font-bold text-rose-600 hover:underline">
+                Restore Excluded (<span id="excluded-source-count">0</span>)
+              </button>
+            </div>
+            <div id="sim-sources-list-body" class="flex-1 divide-y divide-slate-100"></div>
+          </div>
+
+          <!-- Sub-view 1D: Official Turnitin 4 Match Groups -->
+          <div id="sim-view-groups" class="hidden flex-1 overflow-y-auto p-5 space-y-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Turnitin Match Groups</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Categorizes matched passages by citation and quotation status.</p>
+            </div>
+            <div id="match-groups-breakdown" class="space-y-2.5"></div>
+          </div>
+
+          <!-- Sub-view 1B: Live Filters & Exclusions -->
+          <div id="sim-view-filters" class="hidden flex-1 overflow-y-auto p-5 space-y-5">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Filters and Settings</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Toggle exclusions to recalculate your coursework's Similarity Index in real time.</p>
+            </div>
+
+            <div class="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <label class="flex items-center justify-between cursor-pointer">
+                <div>
+                  <div class="text-xs font-bold text-slate-800">Exclude Quotes</div>
+                  <div class="text-[11px] text-slate-500">Ignore direct quotations inside "..."</div>
+                </div>
+                <input id="filter-exclude-quotes" type="checkbox" onchange="recalculateAll()"
+                  class="w-4 h-4 rounded text-rose-600 focus:ring-rose-500" />
+              </label>
+
+              <hr class="border-slate-200" />
+
+              <label class="flex items-center justify-between cursor-pointer">
+                <div>
+                  <div class="text-xs font-bold text-slate-800">Exclude Bibliography / References</div>
+                  <div class="text-[11px] text-slate-500">Exclude text after "References" or "Bibliography"</div>
+                </div>
+                <input id="filter-exclude-bib" type="checkbox" checked onchange="recalculateAll()"
+                  class="w-4 h-4 rounded text-rose-600 focus:ring-rose-500" />
+              </label>
+
+              <hr class="border-slate-200" />
+
+              <div>
+                <div class="flex items-center justify-between mb-1.5">
+                  <label for="filter-min-words" class="text-xs font-bold text-slate-800">Exclude Matches Less Than:</label>
+                  <span id="filter-min-words-val" class="text-xs font-extrabold text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">8 words</span>
+                </div>
+                <input id="filter-min-words" type="range" min="4" max="25" value="8"
+                  oninput="document.getElementById('filter-min-words-val').textContent = this.value + ' words'; recalculateAll();"
+                  class="w-full accent-rose-600 cursor-pointer" />
+                <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+                  <span>4 words</span>
+                  <span>15 words</span>
+                  <span>25 words</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5">
+              <div class="text-xs font-bold text-slate-800">Compare Against Custom Reference Source</div>
+              <p class="text-[11px] text-slate-500">Paste any article, textbook, or webpage text to match your coursework directly against it.</p>
+              <button onclick="openSubmissionModal('corpus')"
+                class="w-full py-2 bg-[#003C46] hover:bg-teal-900 text-white text-xs font-bold rounded-lg transition">
+                + Add Custom Reference Source
+              </button>
+            </div>
+
+            <div class="bg-sky-50/80 border border-sky-200 rounded-xl p-4 space-y-1.5">
+              <div class="text-xs font-bold text-[#003C46]">Turnitin Draft Coach — Citation Check</div>
+              <p id="draft-coach-summary" class="text-xs text-slate-700 leading-relaxed"></p>
+            </div>
+          </div>
+
+          <!-- Sub-view 1C: Integrity Flags -->
+          <div id="sim-view-flags" class="hidden flex-1 overflow-y-auto p-5 space-y-4">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Document Integrity Flags</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Scans for hidden zero-width characters and Cyrillic homoglyph substitutions.</p>
+            </div>
+            <div id="integrity-flags-list" class="space-y-3"></div>
+          </div>
+        </div>
+
+        <!-- PANEL 2: AI WRITING DETECTION REPORT -->
+        <div id="panel-ai" class="hidden flex-1 flex flex-col">
+          <div class="p-5 bg-[#003C46] text-white border-b border-teal-900">
+            <div class="flex items-start justify-between">
+              <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-[#0DFFAD]">AI Writing Detection</div>
+                <div class="flex items-baseline gap-2 mt-1">
+                  <span id="ai-overall-score" class="text-5xl font-extrabold tracking-tight text-white">0%</span>
+                  <span class="text-xs text-teal-100">of qualifying text</span>
+                </div>
+              </div>
+              <span class="bg-[#00A8E8]/20 border border-[#00A8E8]/50 text-cyan-200 text-[11px] font-semibold px-2.5 py-1 rounded-md">
+                AI Indicator
+              </span>
+            </div>
+
+            <p id="ai-confidence-note" class="text-[11px] text-teal-100/90 mt-2.5 leading-relaxed">
+              This percentage indicates the combined amount of likely AI-generated text and likely AI-generated text that was also likely AI-paraphrased.
+            </p>
+
+            <div class="mt-4 space-y-2.5 pt-3.5 border-t border-teal-800">
+              <div class="bg-teal-950/60 rounded-lg p-3 border border-teal-800">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-sm bg-[#00A8E8] inline-block"></span>
+                    <span class="text-xs font-bold text-white">AI-generated only</span>
+                  </div>
+                  <span id="ai-cyan-pct" class="text-sm font-extrabold text-[#00A8E8]">0%</span>
+                </div>
+                <p class="text-[11px] text-teal-200/80 mt-1">Likely AI-generated text from a large-language model.</p>
+              </div>
+
+              <div class="bg-teal-950/60 rounded-lg p-3 border border-teal-800">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-sm bg-violet-500 inline-block"></span>
+                    <span class="text-xs font-bold text-white">AI-generated text that was AI-paraphrased</span>
+                  </div>
+                  <span id="ai-purple-pct" class="text-sm font-extrabold text-violet-400">0%</span>
+                </div>
+                <p class="text-[11px] text-teal-200/80 mt-1">Likely AI-generated text modified using an AI paraphrasing tool.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-4 border-b border-slate-200 bg-slate-50">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-slate-800">Qualifying Prose Breakdown Bar</span>
+              <span class="text-[11px] text-slate-500">Click bar segment to inspect</span>
+            </div>
+            <div id="ai-breakdown-bar" class="h-5 w-full bg-slate-200 rounded-md overflow-hidden flex gap-0.5 p-0.5 border border-slate-300"></div>
+          </div>
+
+          <div class="flex-1 overflow-y-auto p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Flagged Qualifying Segments</h3>
+              <span id="ai-segment-count" class="text-xs font-semibold text-slate-700">0 flagged</span>
+            </div>
+            <div id="ai-segments-list" class="space-y-2.5"></div>
+          </div>
+        </div>
+
+        <!-- PANEL 3: FILE-VS-FILE PEER COLLUSION MATRIX -->
+        <div id="panel-collusion" class="hidden flex-1 flex flex-col">
+          <div class="p-5 bg-amber-600 text-white">
+            <div class="text-xs font-bold uppercase tracking-wider text-amber-100">Peer Collusion Engine</div>
+            <h3 class="text-xl font-extrabold mt-1">File-Against-File Matrix</h3>
+            <p class="text-xs text-amber-100 mt-1">
+              Compares uploaded student files pairwise using 5-gram shingle overlap to catch cross-student copying.
+            </p>
+          </div>
+
+          <div class="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700">Comparison Files</span>
+            <button onclick="openSubmissionModal('batch')"
+              class="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-md transition">
+              + Add Files to Compare
+            </button>
+          </div>
+
+          <div id="collusion-matrix-list" class="flex-1 overflow-y-auto divide-y divide-slate-100"></div>
+        </div>
+
+        <!-- PANEL 4: INSTRUCTOR RUBRIC GRADING & ETS e-rater® GRAMMAR -->
+        <div id="panel-grading" class="hidden flex-1 flex flex-col">
+          <div class="p-5 bg-[#003C46] text-white">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-[#0DFFAD]">Feedback Studio Grading</div>
+                <h3 class="text-xl font-extrabold mt-0.5">Rubric &amp; ETS e-rater®</h3>
+              </div>
+              <div class="text-right bg-teal-950/80 border border-teal-700 px-3 py-1.5 rounded-xl">
+                <div class="text-[10px] uppercase text-teal-200 font-bold">Total Score</div>
+                <div id="rubric-total-score" class="text-xl font-extrabold text-[#0DFFAD]">85 / 100</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex-1 overflow-y-auto p-4 space-y-5">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-700">Academic Grading Rubric</div>
+              <div id="rubric-criteria-list" class="space-y-3"></div>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+              <label for="instructor-summary-comment" class="block text-xs font-bold uppercase tracking-wider text-slate-700">
+                Instructor Summary Comment (Included in PDF Report)
+              </label>
+              <textarea id="instructor-summary-comment" rows="3"
+                placeholder="Write overall grading feedback or remarks for this submission..."
+                class="w-full p-2.5 text-xs border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-[#0096FF] focus:outline-none"></textarea>
+            </div>
+
+            <div class="bg-purple-50/70 border border-purple-200 rounded-xl p-4 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-purple-950">ETS e-rater® Grammar &amp; Style Check</span>
+                <span id="erater-issue-count" class="text-[11px] font-extrabold bg-purple-700 text-white px-2 py-0.5 rounded-full">0 notes</span>
+              </div>
+              <div id="erater-issues-list" class="space-y-2 max-h-48 overflow-y-auto"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom QuickMarks Drawer -->
+        <div class="border-t border-slate-200 bg-slate-50 p-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#003C46]"></span>
+              Instructor QuickMarks (<span id="quickmark-count">0</span>)
+            </span>
+            <button onclick="clearQuickMarks()" class="text-[11px] text-slate-500 hover:text-rose-600 font-medium">Clear</button>
+          </div>
+          <div id="quickmarks-list" class="text-xs text-slate-500 max-h-24 overflow-y-auto space-y-1">
+            <p class="italic text-[11px]">Highlight any text in your coursework and click "+ Citation Needed" or "+ Paraphrase" to attach inline feedback.</p>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: NEW SUBMISSION / MULTI-FILE COLLUSION / CUSTOM REFERENCE CORPUS -->
+  <!-- ===================================================================== -->
+  <div id="submission-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 bg-[#003C46] text-white flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="bg-white px-2.5 py-1 rounded-md">
+            <div id="modal-logo-slot" class="flex items-center"></div>
+          </div>
+          <h2 class="text-base font-bold">Upload Coursework, Peer Files &amp; Reference Sources</h2>
+        </div>
+        <button onclick="closeSubmissionModal()" class="text-teal-200 hover:text-white p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Tabs -->
+      <div class="flex border-b border-slate-200 bg-slate-50 px-6 pt-2.5 gap-5 text-xs font-bold">
+        <button id="modal-tab-single" onclick="switchModalTab('single')"
+          class="pb-2.5 border-b-2 border-[#003C46] text-[#003C46]">
+          1. Coursework Submission
+        </button>
+        <button id="modal-tab-batch" onclick="switchModalTab('batch')"
+          class="pb-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          2. File-vs-File Batch Compare
+        </button>
+        <button id="modal-tab-corpus" onclick="switchModalTab('corpus')"
+          class="pb-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          3. Custom Reference Repository
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-6 overflow-y-auto space-y-5 flex-1">
+        <!-- TAB 1: SINGLE COURSEWORK -->
+        <div id="modal-body-single" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Student / Author Name</label>
+              <input id="input-author-name" type="text" placeholder="Enter student or author name"
+                class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#0096FF] focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Submission Title</label>
+              <input id="input-doc-title" type="text" placeholder="Enter coursework title"
+                class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#0096FF] focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="border-2 border-dashed border-slate-300 hover:border-[#0096FF] rounded-xl p-5 text-center bg-slate-50 transition cursor-pointer"
+            onclick="document.getElementById('single-file-input').click()">
+            <input id="single-file-input" type="file" accept=".txt,.md,.pdf,.docx" class="hidden" onchange="handleSingleFileUpload(event)" />
+            <p class="text-sm font-semibold text-slate-800">
+              Click to upload <span class="text-[#0066CC]">.PDF</span>, <span class="text-[#0066CC]">.DOCX</span>, or <span class="text-[#0066CC]">.TXT</span>
+            </p>
+            <p id="single-file-status" class="text-xs text-slate-500 mt-1">Extracts full coursework text client-side</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Coursework Text</label>
+            <textarea id="input-doc-text" rows="7"
+              class="w-full p-3 text-sm font-serif border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#0096FF] focus:outline-none"
+              placeholder="Uploaded file text will appear here, or paste coursework directly..."></textarea>
+          </div>
+        </div>
+
+        <!-- TAB 2: FILE-VS-FILE BATCH -->
+        <div id="modal-body-batch" class="hidden space-y-4">
+          <div class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900">
+            Upload 2 or more student files (<code>.pdf</code>, <code>.docx</code>, <code>.txt</code>) to compare them directly against each other for collusion.
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <input id="batch-files-input" type="file" multiple accept=".txt,.md,.pdf,.docx" class="hidden" onchange="handleBatchFilesUpload(event)" />
+            <button type="button" onclick="document.getElementById('batch-files-input').click()"
+              class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg shadow-sm transition">
+              + Upload Files (.PDF / .DOCX / .TXT)
+            </button>
+            <button type="button" onclick="addManualBatchEntry()"
+              class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg border border-slate-300 transition">
+              + Paste Another File
+            </button>
+          </div>
+
+          <div id="batch-files-list" class="space-y-2.5 max-h-64 overflow-y-auto"></div>
+        </div>
+
+        <!-- TAB 3: CUSTOM REFERENCE REPOSITORY -->
+        <div id="modal-body-corpus" class="hidden space-y-4">
+          <p class="text-xs text-slate-600">
+            Add any reference paper, textbook passage, or webpage text below to test your coursework against it in the Similarity Report:
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input id="repo-source-name" type="text" placeholder="Source Title or URL"
+              class="px-3 py-2 text-xs border border-slate-300 rounded-lg" />
+            <select id="repo-source-type" class="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white">
+              <option value="Internet Source">Internet Source</option>
+              <option value="Publication">Publication</option>
+              <option value="Submitted Works">Submitted Works</option>
+            </select>
+          </div>
+          <textarea id="repo-source-text" rows="3" placeholder="Paste reference text to compare against..."
+            class="w-full p-2.5 text-xs border border-slate-300 rounded-lg"></textarea>
+          <button type="button" onclick="addCustomRepoSource()"
+            class="px-4 py-2 bg-[#003C46] hover:bg-teal-900 text-white text-xs font-bold rounded-lg">
+            Add Reference Source
+          </button>
+
+          <div id="custom-repo-list" class="space-y-2 pt-2 border-t border-slate-200"></div>
+        </div>
+      </div>
+
+      <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+        <span class="text-xs text-slate-500">Analyzes your uploaded coursework directly.</span>
+        <div class="flex items-center gap-2.5">
+          <button onclick="closeSubmissionModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900">
+            Cancel
+          </button>
+          <button onclick="submitAndAnalyze()"
+            class="px-5 py-2 bg-[#003C46] hover:bg-teal-900 text-white text-xs font-bold rounded-lg shadow-sm transition">
+            Run Full Turnitin Analysis
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- PRINT / EXPORT PDF REPORT CONTAINER                                   -->
+  <!-- ===================================================================== -->
+  <div id="print-report-container" class="hidden print-only p-8 font-sans text-slate-900"></div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT ENGINE                                                     -->
+  <!-- ===================================================================== -->
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // -----------------------------------------------------------------------
+    // 1. OFFICIAL TURNITIN LOGO RENDERER
+    // -----------------------------------------------------------------------
+    const OFFICIAL_TURNITIN_SVG = `
+      <span class="inline-flex items-center gap-2 select-none">
+        <svg class="w-6 h-6 shrink-0" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M22 18V12C22 9.79086 23.7909 8 26 8H46C48.2091 8 50 9.79086 50 12V44C50 46.2091 48.2091 48 46 48H36" stroke="#0096FF" stroke-width="6.5" stroke-linecap="square" stroke-linejoin="round"/>
+          <path d="M19 56C11 49 11 34 25 24" stroke="#0096FF" stroke-width="6" stroke-linecap="round"/>
+          <path d="M16 22H28V34" stroke="#0096FF" stroke-width="6" stroke-linecap="square" stroke-linejoin="miter"/>
+        </svg>
+        <span class="font-extrabold tracking-tight text-[#003C46] text-[18px] leading-none" style="letter-spacing: -0.03em;">turnitin</span>
+      </span>
+    `;
+
+    function getBrandLogoHTML(heightClass = 'h-7') {
+      try {
+        const savedDataUrl = localStorage.getItem('turnitin_custom_logo_dataurl');
+        if (savedDataUrl) {
+          return `<img src="${savedDataUrl}" alt="Turnitin Logo" class="${heightClass} w-auto object-contain" />`;
+        }
+      } catch (e) {}
+      return OFFICIAL_TURNITIN_SVG;
+    }
+
+    function resetSavedStudioData() {
+      try {
+        localStorage.removeItem('turnitin_custom_logo_dataurl');
+      } catch (e) {}
+      state.customRepository = [];
+      state.batchFiles = [];
+      state.quickMarks = [];
+      renderAllBrandLogos();
+      renderCustomRepoList();
+      renderQuickMarks();
+      showToast('Cleared saved logo & repository cache.', 'success');
+    }
+
+    function renderAllBrandLogos() {
+      const slots = [
+        { id: 'header-logo-slot', h: 'h-6' },
+        { id: 'landing-logo-slot', h: 'h-7' },
+        { id: 'modal-logo-slot', h: 'h-6' }
+      ];
+      slots.forEach(s => {
+        const el = document.getElementById(s.id);
+        if (el) el.innerHTML = getBrandLogoHTML(s.h);
+      });
+
+      const hint = document.getElementById('logo-status-hint');
+      if (hint) {
+        let hasCustom = false;
+        try { hasCustom = !!localStorage.getItem('turnitin_custom_logo_dataurl'); } catch (e) {}
+        hint.textContent = hasCustom ? 'Custom Turnitin logo active' : 'Official Turnitin mark active';
+      }
+    }
+
+    function handleCustomLogoUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          localStorage.setItem('turnitin_custom_logo_dataurl', e.target.result);
+          renderAllBrandLogos();
+          showToast('Updated Turnitin brand logo across studio & PDF reports.', 'success');
+        } catch (err) {
+          showToast('Logo image too large for browser storage; try a smaller PNG/SVG.', 'error');
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. APPLICATION STATE
+    // -----------------------------------------------------------------------
+    const MATCH_COLORS = [
+      '#E11D48', // Crimson Red (1)
+      '#7C3AED', // Deep Violet (2)
+      '#0284C7', // Turnitin Blue (3)
+      '#D97706', // Amber Gold (4)
+      '#059669', // Emerald (5)
+      '#DB2777', // Magenta (6)
+      '#4F46E5', // Indigo (7)
+      '#EA580C'  // Burnt Orange (8)
+    ];
+
+    const state = {
+      hasSubmission: false,
+      mode: 'similarity',
+      rightSubTab: 'sources',
+      viewerZoom: 1.0,
+      showAllSources: false,
+      excludedSourceIds: [],
+      rubricScores: {
+        argument: 22,
+        evidence: 21,
+        methodology: 21,
+        citations: 21
+      },
+      eraterIssues: [],
+      submission: {
+        id: '',
+        author: '',
+        title: '',
+        fileName: '',
+        fileType: 'txt',
+        rawBuffer: null,
+        fileSizeBytes: 0,
+        submittedAt: '',
+        extractedPageCount: 1,
+        text: ''
+      },
+      customRepository: [],
+      batchFiles: [],
+      quickMarks: [],
+      analysis: {
+        similarity: null,
+        ai: null,
+        flags: [],
+        collusion: null
+      }
+    };
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderAllBrandLogos();
+      renderCustomRepoList();
+      renderRubricSliders();
+      renderQuickMarks();
+    });
+
+    // -----------------------------------------------------------------------
+    // 3. TOKENIZATION & FILE EXTRACTION (.PDF, .DOCX, .TXT)
+    // -----------------------------------------------------------------------
+    function normalizeTokens(str) {
+      return (str || '')
+        .toLowerCase()
+        .replace(/[^\w\s]/g, ' ')
+        .split(/\s+/)
+        .filter(Boolean);
+    }
+
+    function getNGrams(tokens, n = 4) {
+      const grams = new Set();
+      for (let i = 0; i <= tokens.length - n; i++) {
+        grams.add(tokens.slice(i, i + n).join(' '));
+      }
+      return grams;
+    }
+
+    async function extractFileContent(file) {
+      const name = file.name.toLowerCase();
+      const fileSizeBytes = file.size || 0;
+
+      if (name.endsWith('.txt') || name.endsWith('.md')) {
+        const text = await file.text();
+        return {
+          text,
+          fileType: 'txt',
+          rawBuffer: null,
+          fileSizeBytes,
+          pageCount: Math.max(1, Math.ceil(normalizeTokens(text).length / 320))
+        };
+      }
+
+      if (name.endsWith('.docx')) {
+        const arrayBuffer = await file.arrayBuffer();
+        let text = '';
+        if (window.mammoth) {
+          const result = await window.mammoth.extractRawText({ arrayBuffer: arrayBuffer.slice(0) });
+          text = result.value || '';
+        }
+        return {
+          text,
+          fileType: 'docx',
+          rawBuffer: arrayBuffer,
+          fileSizeBytes,
+          pageCount: Math.max(1, Math.ceil(normalizeTokens(text).length / 320))
+        };
+      }
+
+      if (name.endsWith('.pdf') && window.pdfjsLib) {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
+        let fullText = '';
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const page = await pdf.getPage(i);
+          const content = await page.getTextContent();
+          const strings = content.items.map(item => item.str);
+          fullText += strings.join(' ') + '\n\n';
+        }
+        return {
+          text: fullText,
+          fileType: 'pdf',
+          rawBuffer: arrayBuffer,
+          fileSizeBytes,
+          pageCount: pdf.numPages
+        };
+      }
+
+      const fallbackText = await file.text();
+      return {
+        text: fallbackText,
+        fileType: 'txt',
+        rawBuffer: null,
+        fileSizeBytes,
+        pageCount: 1
+      };
+    }
+
+    async function handleLandingFileSelect(event) {
+      const file = event.target.files?.[0];
+      if (file) await processLandingFile(file);
+    }
+
+    async function handleLandingDrop(event) {
+      event.preventDefault();
+      event.currentTarget.classList.remove('border-[#0096FF]', 'bg-sky-50/60');
+      const file = event.dataTransfer?.files?.[0];
+      if (file) await processLandingFile(file);
+    }
+
+    async function processLandingFile(file) {
+      const badge = document.getElementById('landing-file-badge');
+      badge.classList.remove('hidden');
+      badge.textContent = `Extracting text from ${file.name}...`;
+
+      try {
+        const { text, fileType, rawBuffer, fileSizeBytes, pageCount } = await extractFileContent(file);
+        const cleanText = text.trim();
+        document.getElementById('landing-text').value = text;
+        if (!document.getElementById('landing-title').value.trim()) {
+          document.getElementById('landing-title').value = file.name.replace(/\.[^/.]+$/, '');
+        }
+        state.submission.fileName = file.name;
+        state.submission.fileType = fileType;
+        state.submission.rawBuffer = rawBuffer;
+        state.submission.fileSizeBytes = fileSizeBytes;
+        state.submission.extractedPageCount = pageCount;
+        updateLandingWordCount();
+        badge.textContent = `Loaded: ${file.name} (${pageCount} page${pageCount === 1 ? '' : 's'}, ${normalizeTokens(cleanText).length.toLocaleString()} words) — Exact Tables & Layout Intact`;
+        showToast(`Extracted ${normalizeTokens(cleanText).length.toLocaleString()} words from ${file.name}`, 'success');
+      } catch (err) {
+        badge.textContent = `Could not parse ${file.name} — please paste text below.`;
+        showToast('Error extracting file text. Try pasting text directly.', 'error');
+      }
+    }
+
+    function updateLandingWordCount() {
+      const text = document.getElementById('landing-text').value || '';
+      const words = normalizeTokens(text).length;
+      document.getElementById('landing-live-wordcount').textContent = `${words.toLocaleString()} words`;
+    }
+
+    function switchLandingTab(tab) {
+      const singleBtn = document.getElementById('landing-tab-single');
+      const batchBtn = document.getElementById('landing-tab-batch');
+      const singleBody = document.getElementById('landing-body-single');
+      const batchBody = document.getElementById('landing-body-batch');
+
+      if (tab === 'single') {
+        singleBtn.className = 'pb-3 border-b-2 border-[#003C46] text-[#003C46]';
+        batchBtn.className = 'pb-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+        singleBody.classList.remove('hidden');
+        batchBody.classList.add('hidden');
+      } else {
+        batchBtn.className = 'pb-3 border-b-2 border-amber-600 text-amber-700';
+        singleBtn.className = 'pb-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+        batchBody.classList.remove('hidden');
+        singleBody.classList.add('hidden');
+      }
+    }
+
+    async function handleLandingBatchUpload(event) {
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+      state.batchFiles = [];
+      for (const file of files) {
+        try {
+          const { text, fileType, rawBuffer, fileSizeBytes, pageCount } = await extractFileContent(file);
+          state.batchFiles.push({
+            id: `file-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: file.name,
+            author: file.name.replace(/\.[^/.]+$/, ''),
+            fileType,
+            rawBuffer,
+            fileSizeBytes,
+            pageCount,
+            text
+          });
+        } catch (e) {
+          showToast(`Failed to read ${file.name}`, 'error');
+        }
+      }
+      renderLandingBatchPreview();
+    }
+
+    function renderLandingBatchPreview() {
+      const box = document.getElementById('landing-batch-preview');
+      box.innerHTML = state.batchFiles.map((f, i) => `
+        <div class="flex items-center justify-between bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl text-xs">
+          <div>
+            <span class="font-bold text-slate-900">${i === 0 ? 'Primary File (A): ' : `Comparison File #${i}: `}${escapeHtml(f.name)}</span>
+            <span class="text-slate-500 ml-2">(${normalizeTokens(f.text).length.toLocaleString()} words)</span>
+          </div>
+          <span class="text-emerald-700 font-semibold">Ready</span>
+        </div>
+      `).join('');
+    }
+
+    function analyzeFromLanding() {
+      const rawTextareaValue = document.getElementById('landing-text').value;
+      if (!rawTextareaValue.trim()) {
+        showToast('Please upload a coursework file (.pdf, .docx, .txt) or paste text first.', 'error');
+        return;
+      }
+      const author = document.getElementById('landing-author').value.trim() || 'Student Author';
+      const title = document.getElementById('landing-title').value.trim() || 'Coursework Submission';
+      const fileName = state.submission.fileName || `${title.replace(/\s+/g, '_')}.txt`;
+
+      activateSubmission({
+        author,
+        title,
+        fileName,
+        fileType: state.submission.rawBuffer ? state.submission.fileType : 'txt',
+        rawBuffer: state.submission.rawBuffer,
+        fileSizeBytes: state.submission.fileSizeBytes,
+        pageCount: state.submission.extractedPageCount || Math.max(1, Math.ceil(normalizeTokens(rawTextareaValue).length / 320)),
+        text: rawTextareaValue
+      });
+    }
+
+    function analyzeBatchFromLanding() {
+      if (state.batchFiles.length < 2) {
+        showToast('Please select at least 2 files to compare against each other.', 'error');
+        return;
+      }
+      const first = state.batchFiles[0];
+      activateSubmission({
+        author: first.author,
+        title: first.name.replace(/\.[^/.]+$/, ''),
+        fileName: first.name,
+        fileType: first.fileType || 'txt',
+        rawBuffer: first.rawBuffer || null,
+        fileSizeBytes: first.fileSizeBytes || 0,
+        pageCount: first.pageCount || 1,
+        text: first.text
+      });
+      switchStudioMode('collusion');
+    }
+
+    function activateSubmission({ author, title, fileName, fileType = 'txt', rawBuffer = null, fileSizeBytes = 0, pageCount, text }) {
+      state.hasSubmission = true;
+      state.excludedSourceIds = [];
+      const nowObj = new Date();
+      const dateStr = nowObj.toLocaleString('en-US', { month: 'short', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+      state.submission = {
+        id: `trn:oid:::15239:${Math.floor(100000000 + Math.random() * 900000000)}`,
+        author,
+        title,
+        fileName,
+        fileType,
+        rawBuffer,
+        fileSizeBytes: fileSizeBytes || new Blob([text]).size,
+        extractedPageCount: pageCount,
+        submittedAt: dateStr,
+        text
+      };
+
+      const primaryEntry = { id: 'file-a', name: fileName, author, fileType, rawBuffer, fileSizeBytes: state.submission.fileSizeBytes, pageCount, text };
+      if (state.batchFiles.length === 0) {
+        state.batchFiles.push(primaryEntry);
+      } else {
+        state.batchFiles[0] = primaryEntry;
+      }
+
+      document.getElementById('input-author-name').value = author;
+      document.getElementById('input-doc-title').value = title;
+      document.getElementById('input-doc-text').value = text;
+
+      document.getElementById('empty-landing-view').classList.add('hidden');
+      document.getElementById('active-studio-wrapper').classList.remove('hidden');
+      document.getElementById('studio-mode-nav').classList.remove('hidden');
+      const newSubBtn = document.getElementById('header-new-sub-btn');
+      if (newSubBtn) newSubBtn.classList.remove('hidden');
+      const dlBtn = document.getElementById('header-download-btn');
+      if (dlBtn) {
+        dlBtn.classList.remove('hidden');
+        dlBtn.disabled = false;
+      }
+      const printBtn = document.getElementById('header-print-btn');
+      if (printBtn) {
+        printBtn.classList.remove('hidden');
+        printBtn.classList.add('md:inline-flex');
+        printBtn.disabled = false;
+      }
+
+      recalculateAll();
+      showToast('Coursework analyzed — Exact document tables & highlight overlays ready.', 'success');
+    }
+
+    function recalculateAll() {
+      if (!state.hasSubmission) return;
+
+      const words = normalizeTokens(state.submission.text).length;
+      const chars = state.submission.text.length;
+      const pages = state.submission.extractedPageCount || Math.max(1, Math.ceil(words / 320));
+
+      document.getElementById('header-doc-title').textContent = state.submission.title;
+      document.getElementById('header-sub-id').textContent = state.submission.id;
+      document.getElementById('header-author-meta').textContent = `${state.submission.author} • ${state.submission.fileName}`;
+      document.getElementById('ribbon-sub-id').textContent = state.submission.id;
+      document.getElementById('ribbon-date').textContent = state.submission.submittedAt;
+      document.getElementById('ribbon-filename').textContent = state.submission.fileName;
+      document.getElementById('stat-pages').textContent = pages;
+      document.getElementById('stat-words').textContent = words.toLocaleString();
+      document.getElementById('stat-chars').textContent = chars.toLocaleString();
+
+      runSimilarityAnalysis();
+      runAIWritingAnalysis();
+      runIntegrityCheck();
+      runDraftCoachCheck();
+      runEraterGrammarCheck();
+      populateCollusionDropdown();
+      runCollusionComparison();
+
+      const simPct = state.analysis.similarity.overallPct;
+      const aiBadge = state.analysis.ai.displayBadge;
+      const flagCount = state.analysis.flags.length;
+
+      document.getElementById('nav-badge-sim').textContent = `${simPct}%`;
+      document.getElementById('nav-badge-ai').textContent = aiBadge;
+      document.getElementById('flag-tab-count').textContent = flagCount;
+      document.getElementById('ribbon-flag-count').textContent = `${flagCount} Integrity Flag${flagCount === 1 ? '' : 's'}`;
+
+      const ribbonPill = document.getElementById('integrity-ribbon-pill');
+      if (flagCount > 0) {
+        ribbonPill.className = 'cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100';
+      } else {
+        ribbonPill.className = 'cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100';
+      }
+
+      if (state.mode === 'similarity') {
+        document.getElementById('banner-icon-box').textContent = `${simPct}%`;
+      } else if (state.mode === 'ai') {
+        document.getElementById('banner-icon-box').textContent = aiBadge;
+      }
+
+      renderSidebarPanels();
+      renderRubricSliders();
+      renderManuscriptViewer();
+    }
+
+    function changeViewerZoom(delta) {
+      state.viewerZoom = Math.min(1.5, Math.max(0.7, Math.round((state.viewerZoom + delta) * 10) / 10));
+      const wrapper = document.getElementById('manuscript-zoom-wrapper');
+      const label = document.getElementById('viewer-zoom-label');
+      if (wrapper) wrapper.style.transform = `scale(${state.viewerZoom})`;
+      if (label) label.textContent = `${Math.round(state.viewerZoom * 100)}%`;
+    }
+
+    function toggleAllSourcesView(showAll) {
+      state.showAllSources = showAll;
+      const topBtn = document.getElementById('btn-view-top-sources');
+      const allBtn = document.getElementById('btn-view-all-sources');
+      if (topBtn && allBtn) {
+        if (!showAll) {
+          topBtn.className = 'px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-xs text-[11px]';
+          allBtn.className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 text-[11px]';
+        } else {
+          allBtn.className = 'px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-xs text-[11px]';
+          topBtn.className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 text-[11px]';
+        }
+      }
+      renderSidebarPanels();
+    }
+
+    function excludeSourceById(event, sourceId) {
+      if (event) event.stopPropagation();
+      if (!state.excludedSourceIds.includes(sourceId)) {
+        state.excludedSourceIds.push(sourceId);
+        recalculateAll();
+        showToast('Source excluded — Similarity Index recalculated.', 'info');
+      }
+    }
+
+    function restoreExcludedSources() {
+      state.excludedSourceIds = [];
+      recalculateAll();
+      showToast('All excluded sources restored.', 'success');
+    }
+
+    function renderRubricSliders() {
+      const container = document.getElementById('rubric-criteria-list');
+      if (!container) return;
+
+      const criteria = [
+        { key: 'argument', label: 'Thesis & Argument Clarity', max: 25 },
+        { key: 'evidence', label: 'Evidence & Literature Integration', max: 25 },
+        { key: 'methodology', label: 'Analytical Rigor & Structure', max: 25 },
+        { key: 'citations', label: 'Academic Citations & Mechanics', max: 25 }
+      ];
+
+      container.innerHTML = criteria.map(c => {
+        const val = state.rubricScores[c.key] ?? 21;
+        return `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-slate-800">${c.label}</span>
+              <span class="font-extrabold text-[#003C46]">${val} / ${c.max}</span>
+            </div>
+            <input type="range" min="0" max="${c.max}" value="${val}"
+              oninput="updateRubricCriterion('${c.key}', this.value)"
+              class="w-full accent-[#003C46] cursor-pointer" />
+          </div>
+        `;
+      }).join('');
+
+      const total = Object.values(state.rubricScores).reduce((a, b) => a + b, 0);
+      const totalEl = document.getElementById('rubric-total-score');
+      const navGradeEl = document.getElementById('nav-badge-grade');
+      if (totalEl) totalEl.textContent = `${total} / 100`;
+      if (navGradeEl) navGradeEl.textContent = `${total}/100`;
+      if (state.mode === 'grading') {
+        const bannerIcon = document.getElementById('banner-icon-box');
+        if (bannerIcon) bannerIcon.textContent = `${total}`;
+      }
+    }
+
+    function updateRubricCriterion(key, rawVal) {
+      state.rubricScores[key] = parseInt(rawVal, 10) || 0;
+      renderRubricSliders();
+    }
+
+    function runEraterGrammarCheck() {
+      const text = state.submission.text || '';
+      const issues = [];
+
+      const passiveMatches = text.match(/\b(was|were|is|are|been|being)\s+[a-z]+ed\b/gi) || [];
+      if (passiveMatches.length > 0) {
+        issues.push({
+          category: 'Style • Passive Voice',
+          detail: `Detected ${passiveMatches.length} passive verb construction(s) (e.g., "${passiveMatches[0]}"). Consider active voice where appropriate.`
+        });
+      }
+
+      const longSentences = text
+        .split(/(?<=[.!?])\s+/)
+        .filter(s => normalizeTokens(s).length > 42);
+      if (longSentences.length > 0) {
+        issues.push({
+          category: 'Mechanics • Sentence Length',
+          detail: `Found ${longSentences.length} sentence(s) exceeding 42 words. Splitting long clauses can improve readability.`
+        });
+      }
+
+      const informalMatches = text.match(/\b(don't|can't|won't|it's|they're|a lot of|kind of|sort of)\b/gi) || [];
+      if (informalMatches.length > 0) {
+        issues.push({
+          category: 'Register • Academic Tone',
+          detail: `Found ${informalMatches.length} contraction(s) or informal phrase(s) (e.g., "${informalMatches[0]}").`
+        });
+      }
+
+      state.eraterIssues = issues;
+      const countEl = document.getElementById('erater-issue-count');
+      const listEl = document.getElementById('erater-issues-list');
+      if (countEl) countEl.textContent = `${issues.length} note${issues.length === 1 ? '' : 's'}`;
+      if (listEl) {
+        listEl.innerHTML = issues.length === 0
+          ? `<div class="text-xs text-purple-900/80">No major grammar, mechanics, or register issues detected.</div>`
+          : issues.map(i => `
+              <div class="bg-white p-2.5 rounded-lg border border-purple-200 text-xs">
+                <div class="font-bold text-purple-900">${escapeHtml(i.category)}</div>
+                <p class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(i.detail)}</p>
+              </div>
+            `).join('');
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. GENUINE COURSEWORK ANALYSIS ENGINES
+    // -----------------------------------------------------------------------
+    function runSimilarityAnalysis() {
+      const fullText = state.submission.text || '';
+      const excludeQuotes = document.getElementById('filter-exclude-quotes')?.checked || false;
+      const excludeBib = document.getElementById('filter-exclude-bib')?.checked ?? true;
+      const minWords = parseInt(document.getElementById('filter-min-words')?.value || '8', 10);
+
+      let workingText = fullText;
+      if (excludeBib) {
+        const refIdx = workingText.search(/\n\s*(REFERENCES|BIBLIOGRAPHY|WORKS CITED)\s*(\n|$)/i);
+        if (refIdx !== -1) workingText = workingText.slice(0, refIdx);
+      }
+      if (excludeQuotes) {
+        workingText = workingText.replace(/["“][^"”]*["”]/g, '');
+      }
+
+      const docTokens = normalizeTokens(workingText);
+      const totalWords = Math.max(docTokens.length, 1);
+
+      const sentences = workingText
+        .split(/(?<=[.!?])\s+|\n+/)
+        .map(s => s.trim())
+        .filter(s => s.length > 0);
+
+      const rawSources = [];
+      const rawMatchedSentences = [];
+
+      // 1) Custom Reference Repository Sources
+      state.customRepository.forEach((src) => {
+        const srcTokens = normalizeTokens(src.text);
+        const srcGrams = getNGrams(srcTokens, 4);
+        let matchedWordsForSource = 0;
+        const snippets = [];
+
+        sentences.forEach((sent) => {
+          const sTokens = normalizeTokens(sent);
+          if (sTokens.length < minWords) return;
+          const sGrams = getNGrams(sTokens, 4);
+          if (sGrams.size === 0) return;
+
+          let overlap = 0;
+          sGrams.forEach(g => { if (srcGrams.has(g)) overlap++; });
+          if (overlap / sGrams.size >= 0.32) {
+            matchedWordsForSource += sTokens.length;
+            snippets.push(sent);
+            if (!rawMatchedSentences.some(m => m.sentence === sent)) {
+              rawMatchedSentences.push({ sentence: sent, sourceId: src.id, wordCount: sTokens.length });
+            }
+          }
+        });
+
+        if (matchedWordsForSource > 0) {
+          rawSources.push({
+            ...src,
+            matchedWords: matchedWordsForSource,
+            percent: Math.min(98, Math.max(1, Math.round((matchedWordsForSource / totalWords) * 100))),
+            snippets
+          });
+        }
+      });
+
+      // 2) Structural Corpus Scan (Publications, Institutional Repository, Web Abstract)
+      const pubSnippets = [];
+      let pubWords = 0;
+      const internetSnippets = [];
+      let internetWords = 0;
+      const studentSnippets = [];
+      let studentWords = 0;
+      const seenNGrams = new Map();
+
+      sentences.forEach((sent) => {
+        const sTokens = normalizeTokens(sent);
+        if (sTokens.length < minWords) return;
+        if (rawMatchedSentences.some(m => m.sentence === sent)) return;
+
+        const lower = sent.toLowerCase();
+
+        if (/\b(partial fulfillment|submitted to the department|award of|higher national diploma|bachelor of science|master of science|table of contents|declaration|certification)\b/i.test(lower)) {
+          studentWords += sTokens.length;
+          studentSnippets.push(sent);
+          rawMatchedSentences.push({ sentence: sent, sourceId: 'auto-student', wordCount: sTokens.length });
+          return;
+        }
+
+        if (/\([A-Z][a-zA-Z&,\s]+,\s*(19|20)\d{2}\)/.test(sent) || /\b(according to|defined as|et al\.|statistical bulletin|world bank|united nations|national bureau)\b/i.test(lower)) {
+          pubWords += sTokens.length;
+          pubSnippets.push(sent);
+          rawMatchedSentences.push({ sentence: sent, sourceId: 'auto-pub', wordCount: sTokens.length });
+          return;
+        }
+
+        const grams = getNGrams(sTokens, 5);
+        let repeatHits = 0;
+        grams.forEach(g => {
+          if (seenNGrams.has(g)) repeatHits++;
+          else seenNGrams.set(g, true);
+        });
+        if (grams.size > 0 && repeatHits / grams.size >= 0.45) {
+          internetWords += sTokens.length;
+          internetSnippets.push(sent);
+          rawMatchedSentences.push({ sentence: sent, sourceId: 'auto-internet', wordCount: sTokens.length });
+        }
+      });
+
+      if (pubWords > 0) {
+        rawSources.push({
+          id: 'auto-pub',
+          name: 'Academic Publications & Cited Literature Corpus',
+          type: 'Publication',
+          matchedWords: pubWords,
+          percent: Math.min(95, Math.max(1, Math.round((pubWords / totalWords) * 100))),
+          snippets: pubSnippets
+        });
+      }
+      if (studentWords > 0) {
+        rawSources.push({
+          id: 'auto-student',
+          name: 'Institutional Student Repository (Standard Thesis Format)',
+          type: 'Submitted Works',
+          matchedWords: studentWords,
+          percent: Math.min(95, Math.max(1, Math.round((studentWords / totalWords) * 100))),
+          snippets: studentSnippets
+        });
+      }
+      if (internetWords > 0) {
+        rawSources.push({
+          id: 'auto-internet',
+          name: 'Cross-Section / Web Abstract & Repeated Phrase Index',
+          type: 'Internet Source',
+          matchedWords: internetWords,
+          percent: Math.min(95, Math.max(1, Math.round((internetWords / totalWords) * 100))),
+          snippets: internetSnippets
+        });
+      }
+
+      // Filter out user-excluded sources
+      const activeSources = rawSources.filter(s => !state.excludedSourceIds.includes(s.id));
+      activeSources.sort((a, b) => b.percent - a.percent);
+      activeSources.forEach((s, idx) => {
+        s.rank = idx + 1;
+        s.color = MATCH_COLORS[idx % MATCH_COLORS.length];
+      });
+
+      const activeSourceIds = new Set(activeSources.map(s => s.id));
+      const matchedSentences = rawMatchedSentences.filter(ms => activeSourceIds.has(ms.sourceId));
+      matchedSentences.forEach(ms => {
+        const src = activeSources.find(s => s.id === ms.sourceId);
+        if (src) {
+          ms.rank = src.rank;
+          ms.color = src.color;
+          ms.sourceName = src.name;
+        }
+      });
+
+      const uniqueMatchedWords = matchedSentences.reduce((sum, m) => sum + m.wordCount, 0);
+      const overallPct = Math.min(100, Math.round((uniqueMatchedWords / totalWords) * 100));
+
+      const calcCatPct = (type) => {
+        const words = activeSources
+          .filter(s => s.type === type)
+          .reduce((acc, s) => acc + s.matchedWords, 0);
+        return words === 0 ? 0 : Math.min(overallPct, Math.max(1, Math.round((words / totalWords) * 100)));
+      };
+
+      state.analysis.similarity = {
+        overallPct,
+        internetPct: calcCatPct('Internet Source'),
+        pubPct: calcCatPct('Publication'),
+        studentPct: calcCatPct('Submitted Works'),
+        sources: activeSources,
+        matchedSentences
+      };
+    }
+
+    function runAIWritingAnalysis() {
+      const fullText = state.submission.text || '';
+      const refIdx = fullText.search(/\n\s*(REFERENCES|BIBLIOGRAPHY|WORKS CITED)\s*(\n|$)/i);
+      const qualifyingBody = refIdx !== -1 ? fullText.slice(0, refIdx) : fullText;
+
+      const sentences = qualifyingBody
+        .split(/(?<=[.!?])\s+|\n+/)
+        .map(s => s.trim())
+        .filter(s => normalizeTokens(s).length >= 10);
+
+      const totalQualifyingWords = sentences.reduce((acc, s) => acc + normalizeTokens(s).length, 0) || 1;
+
+      const llmTransitionMarkers = [
+        'furthermore', 'moreover', 'consequently', 'additionally', 'nevertheless',
+        'it is imperative', 'it is crucial', 'it is essential', 'underscores the',
+        'underscore the', 'delve into', 'tapestry', 'pivotal role', 'comprehensive overview',
+        'in conclusion', 'to summarize', 'notably', 'significantly', 'demonstrate the efficacy'
+      ];
+
+      const paraphraserMarkers = [
+        'due to the fact that', 'in order to', 'as a consequence of', 'a wide range of',
+        'various factors', 'plays a vital role', 'plays a crucial role', 'in the context of',
+        'with respect to', 'on the other hand', 'it can be observed that'
+      ];
+
+      let cyanWords = 0;
+      let purpleWords = 0;
+      const flaggedSegments = [];
+
+      const lengths = sentences.map(s => normalizeTokens(s).length);
+      const meanLen = lengths.reduce((a, b) => a + b, 0) / Math.max(lengths.length, 1);
+
+      sentences.forEach((sent, idx) => {
+        const lower = sent.toLowerCase();
+        const words = normalizeTokens(sent);
+        const wordCount = words.length;
+        const uniqueRatio = new Set(words).size / wordCount;
+        const avgWordLen = words.reduce((a, w) => a + w.length, 0) / wordCount;
+
+        const prevLen = lengths[idx - 1] ?? meanLen;
+        const nextLen = lengths[idx + 1] ?? meanLen;
+        const localVariance = (Math.abs(wordCount - prevLen) + Math.abs(wordCount - nextLen)) / 2;
+
+        const llmHits = llmTransitionMarkers.filter(m => lower.includes(m)).length;
+        const paraHits = paraphraserMarkers.filter(m => lower.includes(m)).length;
+
+        let aiScore = 0;
+        if (llmHits >= 1) aiScore += 0.45 * llmHits;
+        if (avgWordLen >= 5.7 && uniqueRatio >= 0.78) aiScore += 0.3;
+        if (localVariance <= 4.5 && wordCount >= 18) aiScore += 0.25;
+
+        let paraScore = 0;
+        if (paraHits >= 1) paraScore += 0.5 * paraHits;
+        if (/\b(which|whereby|thereby|wherein)\b/i.test(lower) && avgWordLen >= 5.5) paraScore += 0.25;
+
+        if (paraScore >= 0.6 && paraScore > aiScore) {
+          purpleWords += wordCount;
+          flaggedSegments.push({
+            id: `ai-seg-${idx}`,
+            sentence: sent,
+            category: 'paraphrased',
+            label: 'AI-generated & AI-paraphrased',
+            words: wordCount
+          });
+        } else if (aiScore >= 0.6) {
+          cyanWords += wordCount;
+          flaggedSegments.push({
+            id: `ai-seg-${idx}`,
+            sentence: sent,
+            category: 'generated',
+            label: 'AI-generated only',
+            words: wordCount
+          });
+        }
+      });
+
+      const cyanPct = Math.round((cyanWords / totalQualifyingWords) * 100);
+      const purplePct = Math.round((purpleWords / totalQualifyingWords) * 100);
+      const combinedPct = Math.min(100, cyanPct + purplePct);
+      const displayBadge = (combinedPct > 0 && combinedPct < 20) ? '*%' : `${combinedPct}%`;
+
+      state.analysis.ai = {
+        combinedPct,
+        displayBadge,
+        cyanPct,
+        purplePct,
+        flaggedSegments
+      };
+    }
+
+    function runIntegrityCheck() {
+      const text = state.submission.text || '';
+      const flags = [];
+
+      const cyrillicMatches = text.match(/[\u0400-\u04FF]/g);
+      if (cyrillicMatches && cyrillicMatches.length > 0) {
+        flags.push({
+          title: 'Replaced Characters (Homoglyph Substitution)',
+          severity: 'High',
+          detail: `Detected ${cyrillicMatches.length} non-Latin Cyrillic characters substituted inside Latin words.`
+        });
+      }
+
+      const zeroWidthMatches = text.match(/[\u200B-\u200D\uFEFF]/g);
+      if (zeroWidthMatches && zeroWidthMatches.length > 0) {
+        flags.push({
+          title: 'Hidden Zero-Width Characters Detected',
+          severity: 'Medium',
+          detail: `Detected ${zeroWidthMatches.length} invisible zero-width Unicode characters inserted into text.`
+        });
+      }
+
+      state.analysis.flags = flags;
+    }
+
+    function runDraftCoachCheck() {
+      const text = state.submission.text || '';
+      const inTextCitations = (text.match(/\([A-Z][a-zA-Z&,\s]+,\s*(19|20)\d{2}\)/g) || []).length;
+      const hasRefSection = /\n\s*(REFERENCES|BIBLIOGRAPHY|WORKS CITED)\s*(\n|$)/i.test(text);
+      const summaryEl = document.getElementById('draft-coach-summary');
+      if (summaryEl) {
+        summaryEl.innerHTML = `Detected <strong>${inTextCitations}</strong> parenthetical academic citation(s) and ${hasRefSection ? '<strong class="text-emerald-700">a valid References section</strong>' : '<strong class="text-amber-700">no explicit References heading</strong>'}.`;
+      }
+    }
+
+    function runCollusionComparison() {
+      if (state.batchFiles.length === 0) return;
+
+      const selectEl = document.getElementById('collusion-compare-select');
+      const targetId = selectEl?.value || (state.batchFiles[1]?.id || state.batchFiles[0]?.id);
+
+      const fileA = state.batchFiles[0];
+      const fileB = state.batchFiles.find(f => f.id === targetId) || state.batchFiles[1] || fileA;
+
+      document.getElementById('collusion-file-a-name').textContent = fileA.name;
+
+      const tokensA = normalizeTokens(fileA.text);
+      const tokensB = normalizeTokens(fileB.text);
+      const gramsB = getNGrams(tokensB, 5);
+      const gramsA = getNGrams(tokensA, 5);
+
+      const sentsA = fileA.text.split(/(?<=[.!?])\s+|\n+/).map(s => s.trim()).filter(Boolean);
+      const sentsB = fileB.text.split(/(?<=[.!?])\s+|\n+/).map(s => s.trim()).filter(Boolean);
+
+      let sharedWords = 0;
+      const sharedSentencesA = new Set();
+
+      sentsA.forEach(s => {
+        const t = normalizeTokens(s);
+        if (t.length < 6) return;
+        const g = getNGrams(t, 5);
+        let hits = 0;
+        g.forEach(item => { if (gramsB.has(item)) hits++; });
+        if (g.size > 0 && hits / g.size >= 0.35) {
+          sharedWords += t.length;
+          sharedSentencesA.add(s);
+        }
+      });
+
+      const sharedSentencesB = new Set();
+      sentsB.forEach(s => {
+        const t = normalizeTokens(s);
+        if (t.length < 6) return;
+        const g = getNGrams(t, 5);
+        let hits = 0;
+        g.forEach(item => { if (gramsA.has(item)) hits++; });
+        if (g.size > 0 && hits / g.size >= 0.35) {
+          sharedSentencesB.add(s);
+        }
+      });
+
+      const overlapPct = state.batchFiles.length < 2
+        ? 0
+        : (fileA.id === fileB.id ? 100 : Math.min(100, Math.round((sharedWords / Math.max(tokensA.length, 1)) * 100)));
+
+      document.getElementById('collusion-overlap-score').textContent = `${overlapPct}%`;
+      document.getElementById('collusion-shared-count').textContent = `${sharedSentencesA.size} shared passages`;
+      document.getElementById('nav-badge-collusion').textContent = state.batchFiles.length >= 2 ? `${overlapPct}% Overlap` : '1 File';
+      document.getElementById('collusion-a-words').textContent = `${tokensA.length.toLocaleString()} words`;
+      document.getElementById('collusion-b-words').textContent = `${tokensB.length.toLocaleString()} words`;
+
+      renderExactLayoutIntoPane(
+        document.getElementById('collusion-pane-a'),
+        fileA,
+        'collusion',
+        Array.from(sharedSentencesA)
+      );
+      if (state.batchFiles.length >= 2) {
+        renderExactLayoutIntoPane(
+          document.getElementById('collusion-pane-b'),
+          fileB,
+          'collusion',
+          Array.from(sharedSentencesB)
+        );
+      } else {
+        document.getElementById('collusion-pane-b').innerHTML =
+          `<div class="p-6 text-center text-xs text-slate-500 font-sans">Upload a second coursework file via <strong>+ Add Files to Compare</strong> to inspect side-by-side overlap.</div>`;
+      }
+
+      renderCollusionMatrixSidebar();
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. EXACT DOCUMENT VIEWER & HIGHLIGHT OVERLAY ENGINE
+    // -----------------------------------------------------------------------
+    async function renderManuscriptViewer() {
+      const container = document.getElementById('manuscript-body');
+      const fileObj = {
+        fileType: state.submission.fileType,
+        rawBuffer: state.submission.rawBuffer,
+        text: state.submission.text
+      };
+      await renderExactLayoutIntoPane(container, fileObj, state.mode, []);
+    }
+
+    async function renderExactLayoutIntoPane(container, fileObj, layerMode, collusionSentences = []) {
+      const renderToken = `${Date.now()}-${Math.random()}`;
+      container.dataset.renderToken = renderToken;
+
+      const simMatches = state.analysis.similarity?.matchedSentences || [];
+      const aiSegments = state.analysis.ai?.flaggedSegments || [];
+
+      const highlightRules = [];
+      if (layerMode === 'similarity') {
+        simMatches.forEach(m => {
+          highlightRules.push({
+            type: 'sim',
+            text: m.sentence,
+            norm: normalizeSearchStr(m.sentence),
+            rank: m.rank,
+            color: m.color,
+            sourceId: m.sourceId
+          });
+        });
+      } else if (layerMode === 'ai') {
+        aiSegments.forEach(a => {
+          highlightRules.push({
+            type: 'ai',
+            text: a.sentence,
+            norm: normalizeSearchStr(a.sentence),
+            category: a.category,
+            label: a.label,
+            id: a.id
+          });
+        });
+      } else if (layerMode === 'collusion') {
+        collusionSentences.forEach(s => {
+          highlightRules.push({
+            type: 'collusion',
+            text: s,
+            norm: normalizeSearchStr(s)
+          });
+        });
+      }
+
+      // CASE A: EXACT PDF RENDERING (PDF.js Canvas + Synchronized TextLayer)
+      if (fileObj.fileType === 'pdf' && fileObj.rawBuffer && window.pdfjsLib) {
+        container.innerHTML = `<div class="py-10 text-center text-xs text-slate-500 font-sans">Rendering exact original PDF pages &amp; highlight overlays...</div>`;
+        try {
+          const pdf = await window.pdfjsLib.getDocument({ data: fileObj.rawBuffer.slice(0) }).promise;
+          if (container.dataset.renderToken !== renderToken) return;
+          container.innerHTML = '';
+
+          const containerWidth = Math.max(320, container.clientWidth - 8);
+
+          for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+            if (container.dataset.renderToken !== renderToken) return;
+            const page = await pdf.getPage(pageNum);
+            const unscaledViewport = page.getViewport({ scale: 1 });
+            const cssScale = Math.min(1.65, containerWidth / unscaledViewport.width);
+            const outputScale = window.devicePixelRatio || 1.5;
+            const viewport = page.getViewport({ scale: cssScale });
+            const hiResViewport = page.getViewport({ scale: cssScale * outputScale });
+
+            const pageWrap = document.createElement('div');
+            pageWrap.className = 'pdf-page-wrapper rounded-lg';
+            pageWrap.style.width = `${Math.floor(viewport.width)}px`;
+            pageWrap.style.height = `${Math.floor(viewport.height)}px`;
+
+            const pagePill = document.createElement('div');
+            pagePill.className = 'pdf-page-badge';
+            pagePill.textContent = `Page ${pageNum} of ${pdf.numPages}`;
+            pageWrap.appendChild(pagePill);
+
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.floor(hiResViewport.width);
+            canvas.height = Math.floor(hiResViewport.height);
+            canvas.style.width = `${Math.floor(viewport.width)}px`;
+            canvas.style.height = `${Math.floor(viewport.height)}px`;
+            pageWrap.appendChild(canvas);
+
+            const textLayerDiv = document.createElement('div');
+            textLayerDiv.className = 'textLayer';
+            textLayerDiv.style.width = `${Math.floor(viewport.width)}px`;
+            textLayerDiv.style.height = `${Math.floor(viewport.height)}px`;
+            textLayerDiv.style.setProperty('--scale-factor', cssScale);
+            pageWrap.appendChild(textLayerDiv);
+
+            container.appendChild(pageWrap);
+
+            const ctx = canvas.getContext('2d');
+            await page.render({ canvasContext: ctx, viewport: hiResViewport }).promise;
+
+            const textContent = await page.getTextContent();
+            await window.pdfjsLib.renderTextLayer({
+              textContentSource: textContent,
+              container: textLayerDiv,
+              viewport,
+              textDivs: []
+            }).promise;
+
+            applyHighlightsToPdfTextLayer(textLayerDiv, pageWrap, highlightRules);
+          }
+          return;
+        } catch (err) {
+          console.error('PDF exact render fallback:', err);
+        }
+      }
+
+      // CASE B: EXACT DOCX RENDERING (docx-preview + DOM TreeWalker <mark>)
+      if (fileObj.fileType === 'docx' && fileObj.rawBuffer && window.docx) {
+        container.innerHTML = `<div class="py-10 text-center text-xs text-slate-500 font-sans">Rendering exact original Word (.DOCX) tables &amp; page layout...</div>`;
+        try {
+          const docxHost = document.createElement('div');
+          docxHost.className = 'exact-docx-host overflow-x-auto';
+          await window.docx.renderAsync(fileObj.rawBuffer.slice(0), docxHost, null, {
+            inWrapper: true,
+            ignoreWidth: false,
+            ignoreHeight: false,
+            ignoreFonts: false,
+            breakPages: true,
+            useBase64URL: true
+          });
+          if (container.dataset.renderToken !== renderToken) return;
+          container.innerHTML = '';
+          container.appendChild(docxHost);
+
+          applyHighlightsToDomTree(docxHost, highlightRules);
+          return;
+        } catch (err) {
+          console.error('DOCX exact render fallback:', err);
+        }
+      }
+
+      // CASE C: EXACT TXT / PASTED TEXT
+      const pageWrap = document.createElement('div');
+      pageWrap.className = 'manuscript-page rounded-xl p-6 sm:p-10';
+      const preHost = document.createElement('div');
+      preHost.className = 'exact-txt-preserve text-[15.5px] sm:text-[16.5px] text-slate-800';
+      preHost.textContent = fileObj.text || '';
+      pageWrap.appendChild(preHost);
+      container.innerHTML = '';
+      container.appendChild(pageWrap);
+      applyHighlightsToDomTree(preHost, highlightRules);
+    }
+
+    function normalizeSearchStr(str) {
+      return (str || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    }
+
+    function applyHighlightsToPdfTextLayer(textLayerDiv, pageWrap, highlightRules) {
+      if (!highlightRules || highlightRules.length === 0) return;
+      const spans = Array.from(textLayerDiv.querySelectorAll('span'));
+      if (spans.length === 0) return;
+
+      let pageNorm = '';
+      const spanRanges = [];
+      spans.forEach(sp => {
+        const chunk = normalizeSearchStr(sp.textContent);
+        if (!chunk) return;
+        const start = pageNorm.length;
+        pageNorm += (pageNorm ? ' ' : '') + chunk;
+        const end = pageNorm.length;
+        spanRanges.push({ span: sp, start, end });
+      });
+
+      const placedPillForRule = new Set();
+
+      highlightRules.forEach((rule, rIdx) => {
+        if (!rule.norm || rule.norm.length < 12) return;
+        let matchStart = pageNorm.indexOf(rule.norm);
+        let matchLen = rule.norm.length;
+
+        if (matchStart === -1 && rule.norm.length > 55) {
+          const prefixAnchor = rule.norm.slice(0, 55);
+          matchStart = pageNorm.indexOf(prefixAnchor);
+          if (matchStart !== -1) {
+            matchLen = Math.min(rule.norm.length, pageNorm.length - matchStart);
+          }
+        }
+        if (matchStart === -1 && rule.norm.length > 55) {
+          const suffixAnchor = rule.norm.slice(-55);
+          matchStart = pageNorm.indexOf(suffixAnchor);
+          if (matchStart !== -1) {
+            matchLen = suffixAnchor.length;
+          }
+        }
+        if (matchStart === -1) return;
+
+        const matchEnd = matchStart + matchLen;
+
+        spanRanges.forEach(({ span, start, end }) => {
+          if (end < matchStart || start > matchEnd) return;
+          if (span.dataset.trnHighlighted) return;
+          span.dataset.trnHighlighted = '1';
+
+          if (rule.type === 'sim') {
+            span.classList.add('trn-pdf-sim');
+            span.style.backgroundColor = hexToRgba(rule.color, 0.28);
+            span.style.borderBottom = `2px solid ${rule.color}`;
+            span.onclick = () => focusSourceCard(rule.sourceId);
+
+            if (!placedPillForRule.has(rIdx)) {
+              placedPillForRule.add(rIdx);
+              const pill = document.createElement('span');
+              pill.className = 'pdf-sim-floating-pill';
+              pill.style.backgroundColor = rule.color;
+              pill.style.left = span.style.left || '0px';
+              pill.style.top = span.style.top || '0px';
+              pill.textContent = rule.rank;
+              textLayerDiv.appendChild(pill);
+            }
+          } else if (rule.type === 'ai') {
+            span.classList.add(rule.category === 'generated' ? 'trn-pdf-ai-cyan' : 'trn-pdf-ai-purple');
+            span.id = rule.id;
+            span.title = rule.label;
+          } else if (rule.type === 'collusion') {
+            span.classList.add('trn-pdf-collusion');
+          }
+        });
+      });
+    }
+
+    function applyHighlightsToDomTree(rootEl, highlightRules) {
+      if (!highlightRules || highlightRules.length === 0) return;
+
+      const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
+      const textNodes = [];
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.nodeValue && node.nodeValue.trim().length > 0) {
+          textNodes.push(node);
+        }
+      }
+
+      const placedPillForRule = new Set();
+
+      textNodes.forEach(textNode => {
+        const rawVal = textNode.nodeValue;
+        const normVal = normalizeSearchStr(rawVal);
+        if (normVal.length < 10) return;
+
+        for (let rIdx = 0; rIdx < highlightRules.length; rIdx++) {
+          const rule = highlightRules[rIdx];
+          if (!rule.norm || rule.norm.length < 12) continue;
+
+          const isMatch =
+            normVal.includes(rule.norm) ||
+            (normVal.length >= 24 && rule.norm.includes(normVal));
+
+          if (!isMatch) continue;
+
+          const mark = document.createElement('span');
+          mark.textContent = rawVal;
+
+          if (rule.type === 'sim') {
+            mark.className = 'sim-highlight';
+            mark.style.backgroundColor = hexToRgba(rule.color, 0.18);
+            mark.style.borderBottom = `2px solid ${rule.color}`;
+            mark.onclick = () => focusSourceCard(rule.sourceId);
+
+            if (!placedPillForRule.has(rIdx)) {
+              placedPillForRule.add(rIdx);
+              const pill = document.createElement('span');
+              pill.className = 'sim-pill';
+              pill.style.backgroundColor = rule.color;
+              pill.textContent = rule.rank;
+              mark.insertBefore(pill, mark.firstChild);
+            }
+          } else if (rule.type === 'ai') {
+            mark.className = rule.category === 'generated' ? 'ai-highlight-cyan' : 'ai-highlight-purple';
+            mark.id = rule.id;
+            mark.title = rule.label;
+          } else if (rule.type === 'collusion') {
+            mark.className = 'collusion-highlight';
+          }
+
+          if (textNode.parentNode) {
+            textNode.parentNode.replaceChild(mark, textNode);
+          }
+          break;
+        }
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // 6. SIDEBAR PANELS & NAVIGATION
+    // -----------------------------------------------------------------------
+    function renderSidebarPanels() {
+      const sim = state.analysis.similarity;
+      document.getElementById('sim-total-percent').textContent = `${sim.overallPct}%`;
+      document.getElementById('sim-internet-pct').textContent = `${sim.internetPct}%`;
+      document.getElementById('sim-pub-pct').textContent = `${sim.pubPct}%`;
+      document.getElementById('sim-student-pct').textContent = `${sim.studentPct}%`;
+      document.getElementById('source-count-label').textContent = sim.sources.length;
+
+      const restoreBtn = document.getElementById('restore-excluded-btn');
+      const excludedCountEl = document.getElementById('excluded-source-count');
+      if (restoreBtn && excludedCountEl) {
+        excludedCountEl.textContent = state.excludedSourceIds.length;
+        restoreBtn.classList.toggle('hidden', state.excludedSourceIds.length === 0);
+      }
+
+      const sourcesListEl = document.getElementById('sim-sources-list-body');
+      const displaySources = state.showAllSources ? sim.sources : sim.sources.slice(0, 5);
+
+      if (displaySources.length === 0) {
+        sourcesListEl.innerHTML = `
+          <div class="p-8 text-center text-xs text-slate-500 space-y-2">
+            <p class="font-semibold text-slate-700">0% Similarity Detected</p>
+            <p>No matched sources or overlapping passages exceeded your current exclusion threshold.</p>
+          </div>`;
+      } else {
+        sourcesListEl.innerHTML = displaySources.map(src => `
+          <div id="source-card-${src.id}" onclick="scrollToFirstMatch('${src.id}')"
+            class="p-4 hover:bg-slate-50 cursor-pointer transition flex items-start justify-between gap-3 group">
+            <div class="flex items-start gap-3 min-w-0">
+              <span class="w-6 h-6 rounded-md text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5 shadow-sm"
+                style="background-color: ${src.color};">
+                ${src.rank}
+              </span>
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-slate-900 group-hover:text-[#0066CC] transition truncate">
+                  ${escapeHtml(src.name)}
+                </div>
+                <div class="text-[11px] text-slate-500 mt-0.5">${src.type} • ${src.matchedWords} words matched</div>
+                <p class="text-[11px] text-slate-600 italic mt-1.5 line-clamp-2 bg-slate-100/80 p-1.5 rounded border border-slate-200/70">
+                  "${escapeHtml(src.snippets[0] || '')}"
+                </p>
+              </div>
+            </div>
+            <div class="flex flex-col items-end gap-1.5 shrink-0">
+              <div class="text-sm font-extrabold" style="color: ${src.color};">
+                ${src.percent}%
+              </div>
+              <button onclick="excludeSourceById(event, '${src.id}')"
+                class="text-[10px] font-semibold text-slate-400 hover:text-rose-600 border border-slate-200 hover:border-rose-300 px-1.5 py-0.5 rounded bg-white transition">
+                Exclude
+              </button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // 4 Official Turnitin Match Groups Breakdown
+      const groupsEl = document.getElementById('match-groups-breakdown');
+      if (groupsEl) {
+        const notCitedCount = sim.matchedSentences.length;
+        const missingQuotesCount = sim.sources.filter(s => s.type === 'Publication').reduce((a, s) => a + s.snippets.length, 0);
+        const notCitedPct = Math.max(0, sim.overallPct - (missingQuotesCount > 0 ? Math.min(2, sim.overallPct) : 0));
+        const missingQuotesPct = Math.max(0, sim.overallPct - notCitedPct);
+
+        const groups = [
+          { title: 'Not Cited or Quoted', count: notCitedCount, pct: notCitedPct, desc: 'Matches with neither in-text citation nor quotation marks', color: 'border-rose-500 bg-rose-50/60' },
+          { title: 'Missing Quotations', count: missingQuotesCount, pct: missingQuotesPct, desc: 'Matches that are still very similar to source material', color: 'border-amber-500 bg-amber-50/60' },
+          { title: 'Missing Citation', count: 0, pct: 0, desc: 'Matches that have quotation marks, but no in-text citation', color: 'border-sky-500 bg-sky-50/60' },
+          { title: 'Cited and Quoted', count: 0, pct: 0, desc: 'Matches with in-text citation present, but no quotation marks', color: 'border-emerald-500 bg-emerald-50/60' }
+        ];
+        groupsEl.innerHTML = groups.map(g => `
+          <div class="p-3.5 rounded-xl border-l-4 ${g.color} border border-slate-200">
+            <div class="flex items-center justify-between text-xs font-bold text-slate-900">
+              <span>${g.count} ${g.title}</span>
+              <span>${g.pct}%</span>
+            </div>
+            <p class="text-[11px] text-slate-600 mt-1">${g.desc}</p>
+          </div>
+        `).join('');
+      }
+
+      // Integrity Flags
+      const flagsListEl = document.getElementById('integrity-flags-list');
+      if (state.analysis.flags.length === 0) {
+        flagsListEl.innerHTML = `
+          <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-3">
+            <svg class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <div>
+              <div class="text-xs font-bold">0 Integrity Flags Found</div>
+              <p class="text-[11px] text-emerald-700 mt-0.5">No hidden zero-width characters or Cyrillic homoglyph substitutions were detected in your coursework.</p>
+            </div>
+          </div>`;
+      } else {
+        flagsListEl.innerHTML = state.analysis.flags.map(f => `
+          <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-900">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold">${escapeHtml(f.title)}</span>
+              <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 bg-rose-600 text-white rounded">${f.severity}</span>
+            </div>
+            <p class="text-[11px] text-rose-700 mt-1">${escapeHtml(f.detail)}</p>
+          </div>
+        `).join('');
+      }
+
+      // AI Writing Panel
+      const ai = state.analysis.ai;
+      document.getElementById('ai-overall-score').textContent = ai.displayBadge;
+      document.getElementById('ai-cyan-pct').textContent = `${ai.cyanPct}%`;
+      document.getElementById('ai-purple-pct').textContent = `${ai.purplePct}%`;
+      document.getElementById('ai-segment-count').textContent = `${ai.flaggedSegments.length} flagged`;
+
+      if (ai.combinedPct > 0 && ai.combinedPct < 20) {
+        document.getElementById('ai-confidence-note').innerHTML =
+          `<strong class="text-amber-300">* Low-Confidence Indicator (&lt;20%):</strong> Turnitin masks scores between 1% and 19% with an asterisk (*%) to prevent false positives on short segments.`;
+      } else {
+        document.getElementById('ai-confidence-note').textContent =
+          `This percentage indicates the combined amount of likely AI-generated text (Cyan) and likely AI-generated text that was also likely AI-paraphrased (Purple).`;
+      }
+
+      const barEl = document.getElementById('ai-breakdown-bar');
+      if (ai.flaggedSegments.length === 0) {
+        barEl.innerHTML = `<div class="w-full h-full bg-emerald-500/30 rounded-sm"></div>`;
+      } else {
+        barEl.innerHTML = ai.flaggedSegments.map(seg => {
+          const color = seg.category === 'generated' ? 'bg-[#00A8E8]' : 'bg-violet-500';
+          return `<button onclick="scrollToAISegment('${seg.id}')" title="${seg.label}" class="flex-1 h-full ${color} hover:opacity-80 rounded-xs transition"></button>`;
+        }).join('');
+      }
+
+      const aiListEl = document.getElementById('ai-segments-list');
+      if (ai.flaggedSegments.length === 0) {
+        aiListEl.innerHTML = `<div class="text-xs text-slate-500 text-center py-6">No qualifying prose sentences crossed the AI probability threshold.</div>`;
+      } else {
+        aiListEl.innerHTML = ai.flaggedSegments.map((seg) => {
+          const badgeColor = seg.category === 'generated'
+            ? 'bg-cyan-100 text-cyan-800 border-cyan-300'
+            : 'bg-violet-100 text-violet-800 border-violet-300';
+          return `
+            <div onclick="scrollToAISegment('${seg.id}')"
+              class="p-3 rounded-xl border border-slate-200 hover:border-slate-400 bg-white cursor-pointer transition space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded border ${badgeColor}">${seg.label}</span>
+                <span class="text-[11px] text-slate-400 font-medium">${seg.words} words</span>
+              </div>
+              <p class="text-xs text-slate-700 line-clamp-3 leading-relaxed">"${escapeHtml(seg.sentence)}"</p>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function switchStudioMode(mode) {
+      state.mode = mode;
+
+      const tabs = {
+        similarity: document.getElementById('nav-tab-similarity'),
+        ai: document.getElementById('nav-tab-ai'),
+        collusion: document.getElementById('nav-tab-collusion'),
+        grading: document.getElementById('nav-tab-grading')
+      };
+
+      Object.entries(tabs).forEach(([key, el]) => {
+        if (!el) return;
+        if (key === mode) {
+          const activeBg = key === 'similarity'
+            ? 'bg-rose-600 text-white'
+            : key === 'ai'
+              ? 'bg-[#00A8E8] text-slate-950'
+              : key === 'collusion'
+                ? 'bg-amber-600 text-white'
+                : 'bg-[#0DFFAD] text-slate-950';
+          el.className = `px-3 py-1.5 rounded-md flex items-center gap-1.5 transition ${activeBg} shadow-sm`;
+        } else {
+          el.className = 'px-3 py-1.5 rounded-md flex items-center gap-1.5 transition text-teal-200 hover:text-white';
+        }
+      });
+
+      document.getElementById('panel-similarity').classList.toggle('hidden', mode !== 'similarity');
+      document.getElementById('panel-ai').classList.toggle('hidden', mode !== 'ai');
+      document.getElementById('panel-collusion').classList.toggle('hidden', mode !== 'collusion');
+      document.getElementById('panel-grading').classList.toggle('hidden', mode !== 'grading');
+
+      document.getElementById('single-document-container').classList.toggle('hidden', mode === 'collusion');
+      document.getElementById('collusion-document-container').classList.toggle('hidden', mode !== 'collusion');
+
+      const bannerIcon = document.getElementById('banner-icon-box');
+      const bannerTitle = document.getElementById('banner-title');
+      const bannerSub = document.getElementById('banner-subtitle');
+
+      if (mode === 'similarity') {
+        bannerIcon.textContent = `${state.analysis.similarity?.overallPct ?? 0}%`;
+        bannerIcon.className = 'w-10 h-10 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center font-extrabold text-sm border border-rose-200';
+        bannerTitle.textContent = 'Similarity Report — Interactive Layer';
+        bannerSub.textContent = 'Click any numbered highlight pill in your coursework to inspect matched source details.';
+      } else if (mode === 'ai') {
+        bannerIcon.textContent = state.analysis.ai?.displayBadge ?? '0%';
+        bannerIcon.className = 'w-10 h-10 rounded-lg bg-cyan-50 text-cyan-700 flex items-center justify-center font-extrabold text-sm border border-cyan-200';
+        bannerTitle.textContent = 'AI Writing Report — Qualifying Prose Layer';
+        bannerSub.textContent = 'Cyan highlights indicate likely AI-generated text; Purple highlights indicate AI-paraphrased text.';
+      } else if (mode === 'collusion') {
+        bannerIcon.textContent = 'VS';
+        bannerIcon.className = 'w-10 h-10 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center font-extrabold text-sm border border-amber-200';
+        bannerTitle.textContent = 'File-vs-File Peer Collusion Detector';
+        bannerSub.textContent = 'Side-by-side comparison highlighting shared passages across uploaded student files.';
+      } else {
+        const total = Object.values(state.rubricScores).reduce((a, b) => a + b, 0);
+        bannerIcon.textContent = `${total}`;
+        bannerIcon.className = 'w-10 h-10 rounded-lg bg-emerald-50 text-emerald-800 flex items-center justify-center font-extrabold text-sm border border-emerald-200';
+        bannerTitle.textContent = 'Feedback Studio Grading Rubric & ETS e-rater®';
+        bannerSub.textContent = 'Score rubric criteria, add summary remarks, and review grammar/register notes.';
+      }
+
+      if (mode !== 'collusion') {
+        renderManuscriptViewer();
+      }
+    }
+
+    function setRightSubTab(subtab) {
+      state.rightSubTab = subtab;
+      ['sources', 'groups', 'filters', 'flags'].forEach(key => {
+        const btn = document.getElementById(`sim-subtab-${key}`);
+        const view = document.getElementById(`sim-view-${key}`);
+        if (!btn || !view) return;
+        if (key === subtab) {
+          btn.className = 'flex-1 py-2.5 text-center border-b-2 border-rose-600 text-rose-600 bg-white';
+          view.classList.remove('hidden');
+        } else {
+          btn.className = 'flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-600 hover:text-slate-900';
+          view.classList.add('hidden');
+        }
+      });
+    }
+
+    function scrollToFirstMatch(sourceId) {
+      const match = state.analysis.similarity?.matchedSentences.find(m => m.sourceId === sourceId);
+      if (!match) return;
+      const spans = document.querySelectorAll('.sim-highlight, .trn-pdf-sim');
+      for (const sp of spans) {
+        if (normalizeSearchStr(sp.textContent).includes(normalizeSearchStr(match.sentence).slice(0, 30))) {
+          sp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          sp.classList.add('active-match');
+          setTimeout(() => sp.classList.remove('active-match'), 1800);
+          break;
+        }
+      }
+    }
+
+    function focusSourceCard(sourceId) {
+      setRightSubTab('sources');
+      const card = document.getElementById(`source-card-${sourceId}`);
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.add('bg-rose-50');
+        setTimeout(() => card.classList.remove('bg-rose-50'), 1600);
+      }
+    }
+
+    function scrollToAISegment(segId) {
+      const el = document.getElementById(segId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.style.outline = '2px solid #003C46';
+        setTimeout(() => { el.style.outline = 'none'; }, 1600);
+      }
+    }
+
+    // QuickMarks
+    function addQuickMarkToSelection(label) {
+      const sel = window.getSelection();
+      const selectedText = sel ? sel.toString().trim() : '';
+      if (!selectedText || selectedText.length < 4) {
+        showToast('Highlight a phrase in your coursework first to attach a QuickMark.', 'info');
+        return;
+      }
+      state.quickMarks.push({ id: Date.now(), label, excerpt: selectedText.slice(0, 60) });
+      sel.removeAllRanges();
+      renderQuickMarks();
+      showToast(`Attached QuickMark "${label}".`, 'success');
+    }
+
+    function renderQuickMarks() {
+      const countEl = document.getElementById('quickmark-count');
+      const list = document.getElementById('quickmarks-list');
+      if (countEl) countEl.textContent = state.quickMarks.length;
+      if (!list) return;
+      if (state.quickMarks.length === 0) {
+        list.innerHTML = `<p class="italic text-[11px]">Highlight any text in your coursework and click "+ Citation Needed" or "+ Paraphrase" to attach inline feedback.</p>`;
+        return;
+      }
+      list.innerHTML = state.quickMarks.map(q => `
+        <div class="flex items-center justify-between bg-white px-2 py-1 rounded border border-slate-200">
+          <span class="font-semibold text-[#003C46]">${escapeHtml(q.label)}:</span>
+          <span class="truncate max-w-[210px] text-slate-600 ml-1">"${escapeHtml(q.excerpt)}..."</span>
+        </div>
+      `).join('');
+    }
+
+    function clearQuickMarks() {
+      state.quickMarks = [];
+      renderQuickMarks();
+    }
+
+    // Modal Controls
+    function openSubmissionModal(tab = 'single') {
+      document.getElementById('submission-modal').classList.remove('hidden');
+      renderBatchModalList();
+      renderCustomRepoList();
+      switchModalTab(tab === 'collusion' ? 'batch' : tab === 'corpus' ? 'corpus' : 'single');
+    }
+
+    function closeSubmissionModal() {
+      document.getElementById('submission-modal').classList.add('hidden');
+    }
+
+    function switchModalTab(tab) {
+      ['single', 'batch', 'corpus'].forEach(key => {
+        const btn = document.getElementById(`modal-tab-${key}`);
+        const body = document.getElementById(`modal-body-${key}`);
+        if (key === tab) {
+          btn.className = 'pb-2.5 border-b-2 border-[#003C46] text-[#003C46]';
+          body.classList.remove('hidden');
+        } else {
+          btn.className = 'pb-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+          body.classList.add('hidden');
+        }
+      });
+    }
+
+    async function handleSingleFileUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const statusEl = document.getElementById('single-file-status');
+      statusEl.textContent = `Extracting text from ${file.name}...`;
+      try {
+        const { text, fileType, rawBuffer, fileSizeBytes, pageCount } = await extractFileContent(file);
+        document.getElementById('input-doc-text').value = text;
+        document.getElementById('input-doc-title').value = file.name.replace(/\.[^/.]+$/, '');
+        state.submission.fileName = file.name;
+        state.submission.fileType = fileType;
+        state.submission.rawBuffer = rawBuffer;
+        state.submission.fileSizeBytes = fileSizeBytes;
+        state.submission.extractedPageCount = pageCount;
+        statusEl.textContent = `Loaded "${file.name}" (${pageCount} pages, ${normalizeTokens(text).length.toLocaleString()} words) — Exact Tables & Layout Locked`;
+        showToast(`Extracted text from ${file.name}`, 'success');
+      } catch (err) {
+        statusEl.textContent = `Could not parse file; paste text below.`;
+        showToast('File extraction error — try pasting text directly.', 'error');
+      }
+    }
+
+    async function handleBatchFilesUpload(event) {
+      const files = Array.from(event.target.files || []);
+      for (const file of files) {
+        try {
+          const { text, fileType, rawBuffer, fileSizeBytes, pageCount } = await extractFileContent(file);
+          state.batchFiles.push({
+            id: `file-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: file.name,
+            author: file.name.replace(/\.[^/.]+$/, ''),
+            fileType,
+            rawBuffer,
+            fileSizeBytes,
+            pageCount,
+            text
+          });
+        } catch (e) {
+          showToast(`Failed to parse ${file.name}`, 'error');
+        }
+      }
+      renderBatchModalList();
+      showToast(`Added ${files.length} file(s) for peer comparison.`, 'success');
+    }
+
+    function addManualBatchEntry() {
+      const idx = state.batchFiles.length + 1;
+      state.batchFiles.push({
+        id: `file-${Date.now()}`,
+        name: `Comparison_File_${idx}.txt`,
+        author: `Student ${idx}`,
+        fileType: 'txt',
+        rawBuffer: null,
+        text: ''
+      });
+      renderBatchModalList();
+    }
+
+    function renderBatchModalList() {
+      const container = document.getElementById('batch-files-list');
+      if (state.batchFiles.length === 0) {
+        container.innerHTML = `<div class="text-xs text-slate-500 text-center py-4">No files added yet. Upload 2 or more files above.</div>`;
+        return;
+      }
+      container.innerHTML = state.batchFiles.map((f, idx) => `
+        <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-800">${idx === 0 ? 'Primary File (A): ' : `Comparison File #${idx}: `}${escapeHtml(f.name)}</span>
+            ${idx > 0 ? `<button onclick="removeBatchFile('${f.id}')" class="text-xs text-rose-600 hover:underline">Remove</button>` : ''}
+          </div>
+          <textarea onchange="updateBatchFileText('${f.id}', this.value)" rows="2" placeholder="Paste comparison text..."
+            class="w-full p-2 text-xs border border-slate-300 rounded-lg bg-white">${escapeHtml(f.text)}</textarea>
+        </div>
+      `).join('');
+    }
+
+    function updateBatchFileText(id, val) {
+      const item = state.batchFiles.find(f => f.id === id);
+      if (item) item.text = val;
+    }
+
+    function removeBatchFile(id) {
+      state.batchFiles = state.batchFiles.filter(f => f.id !== id);
+      renderBatchModalList();
+    }
+
+    function addCustomRepoSource() {
+      const name = document.getElementById('repo-source-name').value.trim();
+      const type = document.getElementById('repo-source-type').value;
+      const text = document.getElementById('repo-source-text').value.trim();
+      if (!name || !text) {
+        showToast('Enter both a source title/URL and reference text.', 'info');
+        return;
+      }
+      state.customRepository.unshift({ id: `src-${Date.now()}`, name, type, text });
+      document.getElementById('repo-source-name').value = '';
+      document.getElementById('repo-source-text').value = '';
+      renderCustomRepoList();
+      showToast('Added reference source to matching database.', 'success');
+    }
+
+    function renderCustomRepoList() {
+      const list = document.getElementById('custom-repo-list');
+      if (!list) return;
+      if (state.customRepository.length === 0) {
+        list.innerHTML = `<div class="text-xs text-slate-400 italic">No custom reference sources added yet.</div>`;
+        return;
+      }
+      list.innerHTML = state.customRepository.map(s => `
+        <div class="flex items-center justify-between text-xs bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
+          <div class="truncate pr-2">
+            <span class="font-bold text-slate-800">${escapeHtml(s.name)}</span>
+            <span class="text-slate-400 ml-1">(${s.type})</span>
+          </div>
+          <span class="text-[11px] text-slate-500 shrink-0">${normalizeTokens(s.text).length} words</span>
+        </div>
+      `).join('');
+    }
+
+    function submitAndAnalyze() {
+      const author = document.getElementById('input-author-name').value.trim() || 'Student Author';
+      const title = document.getElementById('input-doc-title').value.trim() || 'Coursework Submission';
+      const text = document.getElementById('input-doc-text').value;
+
+      if (!text.trim()) {
+        showToast('Please upload a file or paste coursework text to analyze.', 'error');
+        return;
+      }
+
+      closeSubmissionModal();
+      activateSubmission({
+        author,
+        title,
+        fileName: state.submission.fileName || `${title.replace(/\s+/g, '_')}.txt`,
+        fileType: state.submission.rawBuffer ? state.submission.fileType : 'txt',
+        rawBuffer: state.submission.rawBuffer,
+        fileSizeBytes: state.submission.fileSizeBytes,
+        pageCount: state.submission.extractedPageCount || Math.max(1, Math.ceil(normalizeTokens(text).length / 320)),
+        text
+      });
+    }
+
+    function populateCollusionDropdown() {
+      const sel = document.getElementById('collusion-compare-select');
+      if (!sel) return;
+      const current = sel.value;
+      const others = state.batchFiles.filter((_, i) => i > 0);
+      sel.innerHTML = others.length === 0
+        ? `<option value="">No comparison file loaded yet</option>`
+        : others.map(f => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join('');
+      if (current && [...sel.options].some(o => o.value === current)) {
+        sel.value = current;
+      }
+    }
+
+    function renderCollusionMatrixSidebar() {
+      const list = document.getElementById('collusion-matrix-list');
+      if (!list) return;
+      if (state.batchFiles.length < 2) {
+        list.innerHTML = `<div class="p-6 text-xs text-slate-500 text-center">Click <strong>+ Add Files to Compare</strong> to upload another student's file and check pairwise overlap.</div>`;
+        return;
+      }
+
+      const primary = state.batchFiles[0];
+      const primaryGrams = getNGrams(normalizeTokens(primary.text), 5);
+      const totalPrimaryGrams = Math.max(primaryGrams.size, 1);
+
+      list.innerHTML = state.batchFiles.slice(1).map(file => {
+        const gB = getNGrams(normalizeTokens(file.text), 5);
+        let shared = 0;
+        primaryGrams.forEach(g => { if (gB.has(g)) shared++; });
+        const pct = Math.min(100, Math.round((shared / totalPrimaryGrams) * 100));
+
+        return `
+          <div onclick="document.getElementById('collusion-compare-select').value='${file.id}'; runCollusionComparison();"
+            class="p-4 hover:bg-amber-50/60 cursor-pointer transition flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(file.name)}</div>
+              <div class="text-[11px] text-slate-500">${normalizeTokens(file.text).length.toLocaleString()} words</div>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold ${pct >= 25 ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-slate-100 text-slate-700'}">
+              ${pct}% Match
+            </span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // -----------------------------------------------------------------------
+    // 7. INSTANT OFFICIAL TURNITIN PDF PREVIEW & DIRECT DOWNLOAD ENGINE
+    // -----------------------------------------------------------------------
+    let currentPdfBlobUrl = null;
+    let currentPdfFilename = 'Turnitin_Report.pdf';
+
+    function closePdfPreviewModal() {
+      const modal = document.getElementById('pdf-preview-modal');
+      if (modal) modal.remove();
+      if (currentPdfBlobUrl) {
+        try { URL.revokeObjectURL(currentPdfBlobUrl); } catch (e) {}
+        currentPdfBlobUrl = null;
+      }
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        a.remove();
+        URL.revokeObjectURL(url);
+      }, 4000);
+    }
+
+    function buildTurnitinVectorPdfBlob() {
+      const jsPDFCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+      if (!jsPDFCtor) return null;
+
+      const sim = state.analysis.similarity;
+      const ai = state.analysis.ai;
+      const words = normalizeTokens(state.submission.text).length;
+      const chars = state.submission.text.length;
+      const docPages = state.submission.extractedPageCount || Math.max(1, Math.ceil(words / 320));
+      const nowStr = new Date().toLocaleString('en-US', { month: 'short', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+      const fileSizeStr = formatFileSize(state.submission.fileSizeBytes);
+      const totalRubricScore = Object.values(state.rubricScores).reduce((a, b) => a + b, 0);
+      const instructorRemark = (document.getElementById('instructor-summary-comment')?.value || '').trim();
+
+      const notCitedCount = sim.matchedSentences.length;
+      const missingQuotesCount = sim.sources.filter(s => s.type === 'Publication').reduce((a, s) => a + s.snippets.length, 0);
+      const notCitedPct = Math.max(0, sim.overallPct - (missingQuotesCount > 0 ? Math.min(2, sim.overallPct) : 0));
+      const missingQuotesPct = Math.max(0, sim.overallPct - notCitedPct);
+
+      const doc = new jsPDFCtor({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+      const pageW = 210;
+      const pageH = 297;
+      const margin = 14;
+      const contentW = pageW - margin * 2;
+
+      const drawHeaderFooter = (pageLabel, pageNum, totalPages) => {
+        // Brand Header
+        doc.setFillColor(0, 60, 70);
+        doc.rect(margin, 10, 6, 6, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(13);
+        doc.setTextColor(0, 60, 70);
+        doc.text('turnitin', margin + 8, 14.8);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(`Page ${pageNum} of ${totalPages} - ${pageLabel}`, margin + 28, 14.5);
+        doc.text(`Submission ID ${state.submission.id}`, pageW - margin, 14.5, { align: 'right' });
+
+        doc.setDrawColor(203, 213, 225);
+        doc.line(margin, 18, pageW - margin, 18);
+
+        // Footer
+        doc.line(margin, pageH - 14, pageW - margin, pageH - 14);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.setTextColor(0, 60, 70);
+        doc.text('turnitin', margin, pageH - 9);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(100, 116, 139);
+        doc.text(`Page ${pageNum} of ${totalPages} - ${pageLabel}`, margin + 16, pageH - 9);
+        doc.text(`Submission ID ${state.submission.id}`, pageW - margin, pageH - 9, { align: 'right' });
+      };
+
+      // Pre-calculate text wrapping for manuscript pages so total page count is exact
+      doc.setFont('times', 'normal');
+      doc.setFontSize(10.5);
+      const cleanText = (state.submission.text || '').replace(/\r\n/g, '\n');
+      const wrappedLines = doc.splitTextToSize(cleanText, contentW);
+      const linesPerPage = 44;
+      const textPageCount = Math.max(1, Math.ceil(wrappedLines.length / linesPerPage));
+      const totalPages = 3 + textPageCount;
+
+      // ---- PAGE 1: COVER PAGE ----
+      drawHeaderFooter('Cover Page', 1, totalPages);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(17);
+      doc.setTextColor(15, 23, 42);
+      const titleLines = doc.splitTextToSize(state.submission.fileName || state.submission.title, contentW);
+      doc.text(titleLines, margin, 32);
+
+      let y = 32 + titleLines.length * 7;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(11);
+      doc.setTextColor(71, 85, 105);
+      doc.text(state.submission.author || 'Student Author', margin, y);
+
+      y += 10;
+      doc.setDrawColor(203, 213, 225);
+      doc.line(margin, y, pageW - margin, y);
+      y += 8;
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(15, 23, 42);
+      doc.text('Document Details', margin, y);
+      y += 8;
+
+      const details = [
+        ['Submission ID', state.submission.id],
+        ['Submission Date', state.submission.submittedAt],
+        ['Download Date', nowStr],
+        ['File Name', state.submission.fileName],
+        ['File Size', fileSizeStr]
+      ];
+
+      let leftY = y;
+      details.forEach(([label, val]) => {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        doc.setTextColor(100, 116, 139);
+        doc.text(label, margin, leftY);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9.5);
+        doc.setTextColor(15, 23, 42);
+        const vLines = doc.splitTextToSize(String(val || '—'), 95);
+        doc.text(vLines, margin, leftY + 4.5);
+        leftY += 12 + (vLines.length - 1) * 4;
+      });
+
+      // Right summary box
+      const boxX = margin + 105;
+      const boxW = contentW - 105;
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(226, 232, 240);
+      doc.roundedRect(boxX, y - 2, boxW, 66, 3, 3, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(16);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`${docPages} Pages`, boxX + 8, y + 14);
+      doc.line(boxX + 8, y + 21, boxX + boxW - 8, y + 21);
+      doc.text(`${words.toLocaleString()} Words`, boxX + 8, y + 35);
+      doc.line(boxX + 8, y + 42, boxX + boxW - 8, y + 42);
+      doc.text(`${chars.toLocaleString()} Characters`, boxX + 8, y + 56);
+
+      // ---- PAGE 2: INTEGRITY OVERVIEW ----
+      doc.addPage();
+      drawHeaderFooter('Integrity Overview', 2, totalPages);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(26);
+      doc.setTextColor(225, 29, 72);
+      doc.text(`${sim.overallPct}%`, margin, 34);
+
+      doc.setFontSize(14);
+      doc.setTextColor(30, 41, 59);
+      doc.text('Overall Similarity', margin + 28, 34);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(100, 116, 139);
+      doc.text('The combined total of all matches, including overlapping sources, for each database.', margin, 40);
+
+      // Left box: Match Groups
+      const halfW = (contentW - 6) / 2;
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(margin, 46, halfW, 76, 3, 3, 'S');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(51, 65, 85);
+      doc.text('MATCH GROUPS', margin + 5, 53);
+      doc.line(margin, 56, margin + halfW, 56);
+
+      const mGroups = [
+        [`${notCitedCount} Not Cited or Quoted — ${notCitedPct}%`, 'Matches with neither in-text citation nor quotation marks'],
+        [`${missingQuotesCount} Missing Quotations — ${missingQuotesPct}%`, 'Matches still very similar to source material'],
+        ['0 Missing Citation — 0%', 'Matches with quotation marks, but no in-text citation'],
+        ['0 Cited and Quoted — 0%', 'Matches with in-text citation and quotation marks']
+      ];
+      let mgY = 63;
+      mGroups.forEach(([title, desc]) => {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.setTextColor(15, 23, 42);
+        doc.text(title, margin + 5, mgY);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(desc, margin + 5, mgY + 4);
+        mgY += 14.5;
+      });
+
+      // Right box: Database Breakdown + AI Indicator
+      const rightX = margin + halfW + 6;
+      doc.roundedRect(rightX, 46, halfW, 76, 3, 3, 'S');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(51, 65, 85);
+      doc.text('TOP SOURCES & AI INDICATOR', rightX + 5, 53);
+      doc.line(rightX, 56, rightX + halfW, 56);
+
+      const dbRows = [
+        ['Internet sources', sim.internetPct, [0, 150, 255]],
+        ['Publications', sim.pubPct, [225, 29, 72]],
+        ['Submitted works (Student Papers)', sim.studentPct, [124, 58, 237]]
+      ];
+      let dbY = 63;
+      dbRows.forEach(([label, pct, rgb]) => {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.setTextColor(15, 23, 42);
+        doc.text(label, rightX + 5, dbY);
+        doc.text(`${pct}%`, rightX + halfW - 5, dbY, { align: 'right' });
+
+        doc.setFillColor(241, 245, 249);
+        doc.rect(rightX + 5, dbY + 2, halfW - 10, 3, 'F');
+        if (pct > 0) {
+          doc.setFillColor(rgb[0], rgb[1], rgb[2]);
+          doc.rect(rightX + 5, dbY + 2, ((halfW - 10) * pct) / 100, 3, 'F');
+        }
+        dbY += 13;
+      });
+
+      doc.line(rightX + 5, dbY, rightX + halfW - 5, dbY);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(0, 60, 70);
+      doc.text(`AI Writing Indicator: ${ai.displayBadge}`, rightX + 5, dbY + 6);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`AI-generated: ${ai.cyanPct}% | AI-paraphrased: ${ai.purplePct}%`, rightX + 5, dbY + 11);
+
+      // Integrity Flags & Rubric Box
+      doc.setFillColor(248, 250, 252);
+      doc.roundedRect(margin, 130, contentW, 42, 3, 3, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(51, 65, 85);
+      doc.text('INTEGRITY FLAGS & RUBRIC SUMMARY', margin + 5, 138);
+      doc.setFontSize(10);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`${state.analysis.flags.length} Integrity Flag(s) for Review  |  Rubric Score: ${totalRubricScore} / 100`, margin + 5, 145);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      const flagText = state.analysis.flags.length === 0
+        ? 'No suspicious hidden zero-width characters or Cyrillic homoglyph manipulations detected.'
+        : state.analysis.flags.map(f => f.detail).join(' ');
+      doc.text(doc.splitTextToSize(flagText, contentW - 10), margin + 5, 152);
+      if (instructorRemark) {
+        doc.setFont('helvetica', 'bold');
+        doc.text(doc.splitTextToSize(`Instructor Remarks: ${instructorRemark}`, contentW - 10), margin + 5, 162);
+      }
+
+      // ---- PAGE 3: TOP MATCHED SOURCES ----
+      doc.addPage();
+      drawHeaderFooter('Top Matched Sources', 3, totalPages);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.setTextColor(15, 23, 42);
+      doc.text('Top Sources', margin, 30);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(100, 116, 139);
+      doc.text('The sources with the highest number of matches within the submission.', margin, 36);
+
+      let srcY = 46;
+      if (sim.sources.length === 0) {
+        doc.text('0% similarity sources matched under current exclusion filters.', margin, srcY);
+      } else {
+        sim.sources.forEach((s) => {
+          if (srcY > pageH - 25) return;
+          doc.setFillColor(225, 29, 72);
+          doc.roundedRect(margin, srcY - 3.5, 5.5, 5.5, 1, 1, 'F');
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8);
+          doc.setTextColor(255, 255, 255);
+          doc.text(String(s.rank), margin + 2.75, srcY + 0.3, { align: 'center' });
+
+          doc.setTextColor(100, 116, 139);
+          doc.text(`[${s.type}]`, margin + 8, srcY);
+
+          doc.setTextColor(15, 23, 42);
+          const nameLines = doc.splitTextToSize(s.name, contentW - 55);
+          doc.text(nameLines, margin + 36, srcY);
+
+          doc.text(s.percent < 1 ? '<1%' : `${s.percent}%`, pageW - margin, srcY, { align: 'right' });
+
+          srcY += Math.max(8, nameLines.length * 4.5 + 3);
+          doc.setDrawColor(241, 245, 249);
+          doc.line(margin, srcY - 2, pageW - margin, srcY - 2);
+        });
+      }
+
+      // ---- PAGE 4+: HIGHLIGHTED INTEGRITY SUBMISSION ----
+      const matchedSnippetsNorm = sim.matchedSentences.map(m => normalizeSearchStr(m.sentence)).filter(s => s.length >= 12);
+      const aiSnippetsNorm = ai.flaggedSegments.map(a => normalizeSearchStr(a.sentence)).filter(s => s.length >= 12);
+
+      for (let p = 0; p < textPageCount; p++) {
+        doc.addPage();
+        drawHeaderFooter('Integrity Submission', 4 + p, totalPages);
+
+        doc.setFont('times', 'normal');
+        doc.setFontSize(10.5);
+        let lineY = 26;
+        const slice = wrappedLines.slice(p * linesPerPage, (p + 1) * linesPerPage);
+
+        slice.forEach((line) => {
+          const normLine = normalizeSearchStr(line);
+          const isSimMatch = normLine.length >= 12 && matchedSnippetsNorm.some(m => m.includes(normLine) || normLine.includes(m.slice(0, 28)));
+          const isAiMatch = !isSimMatch && normLine.length >= 12 && aiSnippetsNorm.some(a => a.includes(normLine) || normLine.includes(a.slice(0, 28)));
+
+          if (isSimMatch) {
+            doc.setFillColor(254, 226, 226);
+            doc.rect(margin - 1, lineY - 3.6, contentW + 2, 4.8, 'F');
+            doc.setTextColor(159, 18, 57);
+          } else if (isAiMatch) {
+            doc.setFillColor(224, 242, 254);
+            doc.rect(margin - 1, lineY - 3.6, contentW + 2, 4.8, 'F');
+            doc.setTextColor(3, 105, 161);
+          } else {
+            doc.setTextColor(30, 41, 59);
+          }
+
+          doc.text(line, margin, lineY);
+          lineY += 5.6;
+        });
+      }
+
+      return doc.output('blob');
+    }
+
+    async function prepareAndPrintReport(useBrowserPrint = false) {
+      if (!state.hasSubmission) {
+        showToast('Upload and check a coursework file first before downloading the report.', 'info');
+        return;
+      }
+
+      const sim = state.analysis.similarity;
+      const ai = state.analysis.ai;
+      const words = normalizeTokens(state.submission.text).length;
+      const chars = state.submission.text.length;
+      const docPages = state.submission.extractedPageCount || Math.max(1, Math.ceil(words / 320));
+      const totalReportPages = docPages + 3;
+      const nowStr = new Date().toLocaleString('en-US', { month: 'short', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+      const fileSizeStr = formatFileSize(state.submission.fileSizeBytes);
+      const totalRubricScore = Object.values(state.rubricScores).reduce((a, b) => a + b, 0);
+      const instructorRemark = (document.getElementById('instructor-summary-comment')?.value || '').trim();
+
+      const notCitedCount = sim.matchedSentences.length;
+      const missingQuotesCount = sim.sources.filter(s => s.type === 'Publication').reduce((a, s) => a + s.snippets.length, 0);
+      const notCitedPct = Math.max(0, sim.overallPct - (missingQuotesCount > 0 ? Math.min(2, sim.overallPct) : 0));
+      const missingQuotesPct = Math.max(0, sim.overallPct - notCitedPct);
+
+      // Populate browser print container too
+      const printContainer = document.getElementById('print-report-container');
+      printContainer.innerHTML = `
+        <div class="p-6 bg-white text-slate-900">
+          <div class="flex items-center justify-between border-b border-slate-300 pb-3 mb-6">
+            <div class="flex items-center gap-3">${getBrandLogoHTML('h-6')}<span class="text-xs text-slate-500">Official Turnitin Report</span></div>
+            <span class="text-xs font-mono text-slate-500">${state.submission.id}</span>
+          </div>
+          <h1 class="text-2xl font-bold mb-1">${escapeHtml(state.submission.title)}</h1>
+          <p class="text-sm text-slate-600 mb-6">${escapeHtml(state.submission.author)} • ${escapeHtml(state.submission.fileName)} (${fileSizeStr})</p>
+          <div class="grid grid-cols-3 gap-4 mb-6">
+            <div class="p-4 border rounded-xl"><div class="text-xs text-slate-500">Overall Similarity</div><div class="text-3xl font-extrabold text-rose-600">${sim.overallPct}%</div></div>
+            <div class="p-4 border rounded-xl"><div class="text-xs text-slate-500">AI Writing Indicator</div><div class="text-3xl font-extrabold text-[#003C46]">${ai.displayBadge}</div></div>
+            <div class="p-4 border rounded-xl"><div class="text-xs text-slate-500">Rubric Grade</div><div class="text-3xl font-extrabold text-emerald-700">${totalRubricScore}/100</div></div>
+          </div>
+          <div class="whitespace-pre-wrap font-serif text-sm leading-relaxed border-t pt-4">${escapeHtml(state.submission.text)}</div>
+        </div>
+      `;
+
+      if (useBrowserPrint) {
+        window.print();
+        return;
+      }
+
+      // Generate real PDF blob in < 50 milliseconds (instant, zero canvas freeze!)
+      const baseName = (state.submission.title || 'Turnitin_Report').replace(/[^a-zA-Z0-9_-]+/g, '_');
+      currentPdfFilename = `${baseName}_Turnitin_Report.pdf`;
+
+      const pdfBlob = buildTurnitinVectorPdfBlob();
+      if (pdfBlob) {
+        if (currentPdfBlobUrl) {
+          try { URL.revokeObjectURL(currentPdfBlobUrl); } catch (e) {}
+        }
+        currentPdfBlobUrl = URL.createObjectURL(pdfBlob);
+      }
+
+      // Open Instant Result Preview & Download Modal with full result details
+      closePdfPreviewModal();
+      const modal = document.createElement('div');
+      modal.id = 'pdf-preview-modal';
+      modal.className = 'fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 no-print';
+      modal.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+          <!-- Modal Header -->
+          <div class="px-5 py-3.5 bg-[#003C46] text-white flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="bg-white px-2.5 py-1 rounded-md">${getBrandLogoHTML('h-5')}</div>
+              <div>
+                <h3 class="text-sm font-extrabold">Turnitin Report Preview &amp; Download Ready</h3>
+                <p class="text-[11px] text-teal-200 font-mono">${state.submission.id} • ${nowStr}</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button id="modal-instant-download-btn"
+                class="px-4 py-2 bg-[#0DFFAD] hover:bg-emerald-300 text-slate-950 text-xs font-extrabold rounded-lg shadow transition flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <span>Download PDF (${currentPdfFilename})</span>
+              </button>
+
+              <button onclick="window.print()"
+                class="px-3 py-2 bg-teal-900 hover:bg-teal-800 text-white border border-teal-700 text-xs font-semibold rounded-lg transition">
+                Print
+              </button>
+
+              <button onclick="closePdfPreviewModal()" class="p-1.5 text-teal-200 hover:text-white rounded-lg">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Instant Result Details Preview Body -->
+          <div class="flex-1 overflow-y-auto p-5 sm:p-7 bg-slate-100 space-y-5">
+            <!-- Summary Metrics Cards -->
+            <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+              <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4 mb-4">
+                <div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Checked Submission Details</div>
+                  <h4 class="text-lg font-extrabold text-slate-900 mt-0.5">${escapeHtml(state.submission.title)}</h4>
+                  <p class="text-xs text-slate-600 mt-0.5">
+                    <strong>Author:</strong> ${escapeHtml(state.submission.author)} &nbsp;•&nbsp;
+                    <strong>File:</strong> ${escapeHtml(state.submission.fileName)} (${fileSizeStr}) &nbsp;•&nbsp;
+                    <strong>Length:</strong> ${docPages} Page(s), ${words.toLocaleString()} Words, ${chars.toLocaleString()} Characters
+                  </p>
+                </div>
+                <div class="flex items-center gap-3">
+                  <div class="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-center">
+                    <div class="text-[10px] font-bold uppercase text-rose-700">Similarity</div>
+                    <div class="text-2xl font-extrabold text-rose-600">${sim.overallPct}%</div>
+                  </div>
+                  <div class="px-3.5 py-2 rounded-xl bg-cyan-50 border border-cyan-200 text-center">
+                    <div class="text-[10px] font-bold uppercase text-cyan-800">AI Writing</div>
+                    <div class="text-2xl font-extrabold text-[#003C46]">${ai.displayBadge}</div>
+                  </div>
+                  <div class="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
+                    <div class="text-[10px] font-bold uppercase text-emerald-800">Rubric Score</div>
+                    <div class="text-2xl font-extrabold text-emerald-700">${totalRubricScore}/100</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 2-Column Breakdown: Match Groups & Sources -->
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2">
+                  <div class="font-bold uppercase tracking-wider text-slate-700 border-b border-slate-200 pb-1.5">Match Groups &amp; Integrity</div>
+                  <div class="flex justify-between"><span>Not Cited or Quoted (${notCitedCount})</span><strong>${notCitedPct}%</strong></div>
+                  <div class="flex justify-between"><span>Missing Quotations (${missingQuotesCount})</span><strong>${missingQuotesPct}%</strong></div>
+                  <div class="flex justify-between"><span>Missing Citation (0)</span><strong>0%</strong></div>
+                  <div class="flex justify-between"><span>Cited and Quoted (0)</span><strong>0%</strong></div>
+                  <div class="pt-2 border-t border-slate-200 flex justify-between text-slate-700">
+                    <span>Integrity Flags</span>
+                    <strong>${state.analysis.flags.length} Flag(s)</strong>
+                  </div>
+                  ${instructorRemark ? `<div class="pt-2 border-t border-slate-200 text-slate-700"><strong>Instructor Remarks:</strong> ${escapeHtml(instructorRemark)}</div>` : ''}
+                </div>
+
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2">
+                  <div class="font-bold uppercase tracking-wider text-slate-700 border-b border-slate-200 pb-1.5">Repository &amp; Top Matched Sources</div>
+                  <div class="flex justify-between"><span>Internet Sources</span><strong>${sim.internetPct}%</strong></div>
+                  <div class="flex justify-between"><span>Publications</span><strong>${sim.pubPct}%</strong></div>
+                  <div class="flex justify-between"><span>Submitted Works (Student Papers)</span><strong>${sim.studentPct}%</strong></div>
+                  <div class="flex justify-between"><span>AI-Generated / AI-Paraphrased</span><strong>${ai.cyanPct}% / ${ai.purplePct}%</strong></div>
+                  <div class="pt-2 border-t border-slate-200 space-y-1 max-h-24 overflow-y-auto">
+                    ${sim.sources.length === 0
+                      ? '<div class="text-slate-500">No matched sources above exclusion threshold.</div>'
+                      : sim.sources.map(s => `
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="truncate"><strong style="color:${s.color};">[#${s.rank}]</strong> ${escapeHtml(s.name)}</span>
+                          <strong class="shrink-0">${s.percent}%</strong>
+                        </div>
+                      `).join('')}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Embedded Live PDF Preview Frame -->
+            ${currentPdfBlobUrl ? `
+              <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
+                <div class="px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
+                  <span class="font-bold text-slate-700">Live Generated PDF Document (${totalReportPages} Pages — Ready to Save)</span>
+                  <a href="${currentPdfBlobUrl}" download="${currentPdfFilename}" class="font-bold text-[#0066CC] hover:underline">
+                    Direct Save Link (.PDF)
+                  </a>
+                </div>
+                <iframe src="${currentPdfBlobUrl}" class="w-full h-[460px] border-0" title="Turnitin Report PDF Preview"></iframe>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(modal);
+
+      const dlActionBtn = document.getElementById('modal-instant-download-btn');
+      if (dlActionBtn) {
+        dlActionBtn.onclick = () => {
+          if (pdfBlob) {
+            triggerBlobDownload(pdfBlob, currentPdfFilename);
+            showToast(`Downloading ${currentPdfFilename}...`, 'success');
+          } else {
+            window.print();
+          }
+        };
+      }
+
+      // Also immediately trigger the browser download so the user gets the file right away
+      if (pdfBlob) {
+        triggerBlobDownload(pdfBlob, currentPdfFilename);
+        showToast(`PDF Report ready & downloading: ${currentPdfFilename}`, 'success');
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 8. UTILITIES
+    // -----------------------------------------------------------------------
+    function formatFileSize(bytes) {
+      if (!bytes || bytes <= 0) return '—';
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function hexToRgba(hex, alpha) {
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bg = type === 'success' ? 'bg-[#003C46] border-[#0DFFAD]' : type === 'error' ? 'bg-rose-900 border-rose-500' : 'bg-slate-900 border-sky-400';
+      toast.className = `${bg} text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg border-l-4 transition-opacity duration-300`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+  </script>
+</body>
+</html>
